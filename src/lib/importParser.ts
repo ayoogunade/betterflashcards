@@ -1,7 +1,10 @@
 import { hasCloze } from './cloze'
 
-export type TermSeparator = 'tab' | 'comma' | 'custom'
-export type RowSeparator = 'newline' | 'semicolon' | 'custom'
+export type TermSeparator = 'tilde' | 'tab' | 'comma' | 'custom'
+export type RowSeparator = 'star' | 'newline' | 'semicolon' | 'custom'
+
+const TERM_SEPS: Record<Exclude<TermSeparator, 'custom'>, string> = { tilde: '~', tab: '\t', comma: ',' }
+const ROW_SEPS: Record<Exclude<RowSeparator, 'custom'>, string> = { star: '*', newline: '\n', semicolon: ';' }
 
 export interface ImportOptions {
   termSep: TermSeparator
@@ -22,10 +25,8 @@ function unescape(sep: string): string {
 }
 
 function resolve(opts: ImportOptions): { term: string; row: string } {
-  const term =
-    opts.termSep === 'tab' ? '\t' : opts.termSep === 'comma' ? ',' : unescape(opts.customTermSep ?? '')
-  const row =
-    opts.rowSep === 'newline' ? '\n' : opts.rowSep === 'semicolon' ? ';' : unescape(opts.customRowSep ?? '')
+  const term = opts.termSep === 'custom' ? unescape(opts.customTermSep ?? '') : TERM_SEPS[opts.termSep]
+  const row = opts.rowSep === 'custom' ? unescape(opts.customRowSep ?? '') : ROW_SEPS[opts.rowSep]
   return { term, row }
 }
 

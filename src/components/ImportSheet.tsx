@@ -10,8 +10,8 @@ export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: str
   const hasCards = existing.some((c) => htmlToText(c.front) || htmlToText(c.back))
   const [skipDupes, setSkipDupes] = useState(true)
   const [text, setText] = useState('')
-  const [termSep, setTermSep] = useState<TermSeparator>('tab')
-  const [rowSep, setRowSep] = useState<RowSeparator>('newline')
+  const [termSep, setTermSep] = useState<TermSeparator>('tilde')
+  const [rowSep, setRowSep] = useState<RowSeparator>('star')
   const [customTerm, setCustomTerm] = useState(' - ')
   const [customRow, setCustomRow] = useState('\\n\\n')
   const [busy, setBusy] = useState(false)
@@ -57,6 +57,7 @@ export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: str
             value={termSep}
             onChange={setTermSep}
             options={[
+              { value: 'tilde', label: '~' },
               { value: 'tab', label: 'Tab' },
               { value: 'comma', label: 'Comma' },
               { value: 'custom', label: 'Custom' },
@@ -72,6 +73,7 @@ export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: str
             value={rowSep}
             onChange={setRowSep}
             options={[
+              { value: 'star', label: '*' },
               { value: 'newline', label: 'New line' },
               { value: 'semicolon', label: 'Semicolon' },
               { value: 'custom', label: 'Custom' },
@@ -85,7 +87,7 @@ export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: str
       <textarea
         className="textarea"
         autoFocus
-        placeholder={'Signed\tIntegers that can be positive or negative\n{{Deadlock}} is when processes wait on each other forever'}
+        placeholder={'Signed ~ Integers that can be positive or negative *\n{{Deadlock}} is when processes wait on each other forever'}
         value={text}
         onChange={(e) => setText(e.target.value)}
         aria-label="Text to import"

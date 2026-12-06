@@ -134,6 +134,10 @@ describe('import parser', () => {
       { type: 'basic', front: 'CPU', back: 'Processor' },
     ])
   })
+  it('parses ~ and * (the defaults)', () => {
+    const cards = parseImport('CPU ~ Processor *\nRAM~Memory*', { termSep: 'tilde', rowSep: 'star' })
+    expect(cards.map((c) => [c.front, c.back])).toEqual([['CPU', 'Processor'], ['RAM', 'Memory']])
+  })
   it('parses custom separators with escapes', () => {
     const cards = parseImport('a - 1\n\nb - 2', { termSep: 'custom', customTermSep: ' - ', rowSep: 'custom', customRowSep: '\\n\\n' })
     expect(cards.map((c) => [c.front, c.back])).toEqual([['a', '1'], ['b', '2']])
