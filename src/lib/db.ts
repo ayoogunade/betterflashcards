@@ -211,12 +211,44 @@ export async function addCard(
   return card
 }
 
+/** Fields an edit carries over to a card's copies. Study progress, deck and order stay per copy. */
+const MIRRORED = ['type', 'front', 'back', 'hint', 'starred', 'suspended', 'deleted_at'] as const
+
+/** What makes two cards copies: same type, text (spacing and formatting ignored) and images. */
+function copyKey(c: Card): string {
+  const imgs = (c.front + c.back).match(/<img[^>]*>/gi)?.join('') ?? ''
+  return [c.type, htmlToText(c.front), htmlToText(c.back), imgs].join('\u0000')
+}
+
+/**
+ * Copies of a card in other decks that share a tag with its deck. Edits to one reach the others,
+ * so they stay identical and stay linked. Blank cards never link. A deleted card links to copies
+ * deleted at the same moment, so undoing a delete restores them too.
+ */
+export async function linkedCopies(card: Card): Promise<Card[]> {
+  if (isBlankCard(card)) return []
+  const tags = (await db.decks.get(card.deck_id))?.tags ?? []
+  if (!tags.length) return []
+  const decks = (await db.decks.toArray()).filter((d) => alive(d) && d.id !== card.deck_id && d.tags.some((t) => tags.includes(t)))
+  if (!decks.length) return []
+  const key = copyKey(card)
+  const cards = await db.cards.where('deck_id').anyOf(decks.map((d) => d.id)).toArray()
+  return cards.filter((c) => (c.deleted_at ?? null) === (card.deleted_at ?? null) && copyKey(c) === key)
+}
+
 export async function updateCard(id: string, patch: Partial<Card>) {
-  await db.cards.update(id, { ...patch, updated_at: now() })
-  const card = await db.cards.get(id)
-  if (card) {
-    await syncStates(card)
-    await touchDeck(card.deck_id)
+  const before = await db.cards.get(id)
+  const mirror = Object.fromEntries(Object.entries(patch).filter(([k]) => (MIRRORED as readonly string[]).includes(k))) as Partial<Card>
+  const copies = before && Object.keys(mirror).length ? await linkedCopies(before) : []
+  const t = now()
+  await db.cards.update(id, { ...patch, updated_at: t })
+  for (const c of copies) await db.cards.update(c.id, { ...mirror, updated_at: t })
+  for (const cid of [id, ...copies.map((c) => c.id)]) {
+    const card = await db.cards.get(cid)
+    if (card) {
+      await syncStates(card)
+      await touchDeck(card.deck_id)
+    }
   }
 }
 

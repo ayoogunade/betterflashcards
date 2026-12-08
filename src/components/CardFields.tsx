@@ -1,9 +1,9 @@
 import type { Editor } from '@tiptap/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeftRight, Check, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Check, Link2, Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { hasCloze } from '../lib/cloze'
-import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, moveCards, updateCard } from '../lib/db'
+import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
 import { useDecks } from '../lib/hooks'
 import { getPrefs, setPrefs } from '../lib/prefs'
 import { highlightClozeSource, renderMath } from '../lib/render'
@@ -39,6 +39,21 @@ interface FieldsProps {
   onShiftTabOut?: () => void
   /** Extra buttons at the end of the type row (e.g. delete). */
   actions?: ReactNode
+}
+
+/** "Also updates 1 copy in X": copies in other decks with a shared tag follow this card's edits. */
+function CopiesNote({ card }: { card: Card }) {
+  const decks = useLiveQuery(async () => {
+    const copies = await linkedCopies(card)
+    const titles = (await db.decks.bulkGet([...new Set(copies.map((c) => c.deck_id))])).map((d) => d?.title ?? 'another deck')
+    return { n: copies.length, titles }
+  }, [card])
+  if (!decks?.n) return null
+  return (
+    <p className="small muted copies-note">
+      <Link2 size={14} /> Also updates {decks.n === 1 ? '1 copy' : `${decks.n} copies`} in {decks.titles.join(', ')}
+    </p>
+  )
 }
 
 /** Type switch + the two rich-text sides of one card. Used by the deck editor and the in-study edit sheet. */
@@ -152,6 +167,7 @@ export function CardFields({ card, focus = 'front', onTabOut, onShiftTabOut, act
           </div>
         </div>
       </div>
+      <CopiesNote card={card} />
     </div>
   )
 }
