@@ -1,11 +1,12 @@
-import { Copy, FileDown, Share2, Folder, FolderPlus, Pin, PinOff, RotateCcw, Tag, Trash2 } from 'lucide-react'
+import { Copy, FileDown, FileText, Share2, Folder, FolderPlus, Pin, PinOff, RotateCcw, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { downloadDeck, downloadFile } from '../lib/backup'
-import { copyIntoNewDeck, createFolder, deckCards, resetProgress, trashDeck, updateDeck } from '../lib/db'
+import { copyIntoNewDeck, createFolder, deckCards, isBlankCard, resetProgress, trashDeck, updateDeck } from '../lib/db'
 import { exportTsv } from '../lib/importParser'
 import { useFolders } from '../lib/hooks'
-import type { Deck } from '../lib/types'
+import type { Card, Deck } from '../lib/types'
+import { DeckTextSheet } from './DeckTextSheet'
 import { ICON, Sheet } from './ui'
 
 type View = 'menu' | 'move' | 'tags'
@@ -15,6 +16,8 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
   const [view, setView] = useState<View>('menu')
   const [tags, setTags] = useState(deck.tags.join(', '))
   const [newFolder, setNewFolder] = useState('')
+  /** Cards for the "Deck as text" view, loaded when it opens. */
+  const [textCards, setTextCards] = useState<Card[] | null>(null)
   const folders = useFolders() ?? []
   const nav = useNavigate()
   const done = (msg: string, undo?: () => void) => {
@@ -54,6 +57,9 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
       </Sheet>
     )
 
+  if (textCards)
+    return <DeckTextSheet deckId={deck.id} cards={textCards} onClose={onClose} onDone={(msg) => done(`Saved: ${msg}`)} />
+
   if (view === 'tags')
     return (
       <Sheet title="Tags" onClose={onClose}>
@@ -92,6 +98,9 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
           }}
         >
           <Copy size={ICON} /> Duplicate
+        </button>
+        <button onClick={async () => setTextCards((await deckCards(deck.id)).filter((c) => !isBlankCard(c)))}>
+          <FileText size={ICON} /> Deck as text (~ and *)
         </button>
         <button
           onClick={async () => {
