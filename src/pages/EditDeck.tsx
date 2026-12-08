@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Check, CheckSquare, FileInput, FolderInput, GripVertical, ListChecks, Plus, Repeat, Search, Square, Star, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Check, CheckSquare, FileInput, FileText, FolderInput, GripVertical, ListChecks, Plus, Repeat, Search, Square, Star, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CardFields, CardPreview } from '../components/CardFields'
+import { DeckTextSheet } from '../components/DeckTextSheet'
 import { ImportSheet } from '../components/ImportSheet'
 import { ICON, Sheet, useToast } from '../components/ui'
-import { addCard, alive, db, deleteCard, htmlToText, insertCardAt, moveCards, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
+import { addCard, alive, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
 import { useDeck, useDecks, useKeys } from '../lib/hooks'
 import type { Card } from '../lib/types'
 
@@ -14,6 +15,7 @@ export function EditDeck() {
   const toast = useToast()
   const [active, setActive] = useState<{ id: string; field: 'front' | 'back' } | null>(null)
   const [importing, setImporting] = useState(false)
+  const [asText, setAsText] = useState(false)
   const [q, setQ] = useState('')
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
@@ -24,7 +26,7 @@ export function EditDeck() {
   const [moving, setMoving] = useState(false)
   const allDecks = useDecks()
   useKeys((e) => {
-    if (e.key !== 'Escape' || importing || moving || !id) return
+    if (e.key !== 'Escape' || importing || moving || asText || !id) return
     if (picked) setPicked(null)
     else nav(`/deck/${id}`)
   })
@@ -130,6 +132,9 @@ export function EditDeck() {
         </button>
         <button className="btn" onClick={() => setImporting(true)}>
           <FileInput size={18} /> Import
+        </button>
+        <button className="icon-btn" aria-label="View and edit the deck as text" title="Deck as text (~ and *)" onClick={() => setAsText(true)}>
+          <FileText size={ICON} />
         </button>
         <button className="icon-btn" aria-label="Swap term and definition on all cards" title="Swap all sides" onClick={swapAll}>
           <Repeat size={ICON} />
@@ -333,6 +338,17 @@ export function EditDeck() {
           onDone={(n) => {
             setImporting(false)
             toast.show({ msg: `Imported ${n} cards` })
+          }}
+        />
+      )}
+      {asText && (
+        <DeckTextSheet
+          deckId={deck.id}
+          cards={cards.filter((c) => !isBlankCard(c))}
+          onClose={() => setAsText(false)}
+          onDone={(msg) => {
+            setAsText(false)
+            toast.show({ msg: `Saved: ${msg}` })
           }}
         />
       )}

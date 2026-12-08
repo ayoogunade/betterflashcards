@@ -1,4 +1,5 @@
 import { Check, Layers, MoreHorizontal, Pin } from 'lucide-react'
+import type { HTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
 import { masteryPercent } from '../lib/learn'
 import type { CardState, Deck } from '../lib/types'
@@ -14,9 +15,11 @@ interface Props {
   onToggle?: () => void
   /** Cards due for spaced review now (shown when > 0). */
   due?: number
+  /** Pointer handlers from useDeckDrag, so the row can be dragged onto a folder. */
+  dragProps?: HTMLAttributes<HTMLDivElement>
 }
 
-export function DeckRow({ deck, count, states, onMenu, selecting, selected, onToggle, due }: Props) {
+export function DeckRow({ deck, count, states, onMenu, selecting, selected, onToggle, due, dragProps }: Props) {
   const statuses = states.map((s) => s.status)
   const body = (
     <>
@@ -49,8 +52,8 @@ export function DeckRow({ deck, count, states, onMenu, selecting, selected, onTo
       </button>
     )
   return (
-    <div className="list-item" style={{ padding: 0 }}>
-      <Link to={`/deck/${deck.id}`} className="row grow" style={{ padding: '12px 14px', gap: 12 }}>
+    <div className={`list-item${dragProps ? ' drag-row' : ''}`} style={{ padding: 0 }} {...dragProps}>
+      <Link to={`/deck/${deck.id}`} draggable={false} className="row grow" style={{ padding: '12px 14px', gap: 12 }}>
         {body}
       </Link>
       {onMenu && (

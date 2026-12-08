@@ -185,6 +185,32 @@ describe('deck export', async () => {
   })
 })
 
+describe('deck as ~ / * text', async () => {
+  const { deckToText, planDeckText } = await import('./importParser')
+  const b = (front: string, back: string) => ({ type: 'basic' as const, front, back })
+  const cards = [b('<p>CPU</p>', '<p><b>Processor</b></p>'), b('<p>a*b ~ c</p>', '<p>line 1</p><p>line 2</p>'), b('<p>RAM</p>', '<p>Memory</p>')]
+  it('writes plain-text rows and reads back unchanged, separators in cards included', () => {
+    const text = deckToText(cards)
+    expect(text).toBe('CPU ~ Processor *\na\\*b \\~ c ~ line 1\nline 2 *\nRAM ~ Memory *')
+    expect(planDeckText(cards, text)).toMatchObject({ changed: 0, added: 0, removed: [], steps: [{ old: 0 }, { old: 1 }, { old: 2 }] })
+  })
+  it('edits in place, adds, removes and reorders', () => {
+    const plan = planDeckText(cards, 'RAM ~ Memory *\nCPU ~ Central processor *\nGPU ~ Graphics *')
+    expect(plan.steps.map((s) => s.old)).toEqual([2, 0, undefined])
+    expect(plan.steps[1].row?.back).toBe('Central processor')
+    expect(plan).toMatchObject({ changed: 1, added: 1, removed: [1] })
+  })
+  it('edits the card at the same spot when only its text changed', () => {
+    const plan = planDeckText(cards, deckToText(cards).replace('Memory', 'Main memory'))
+    expect(plan).toMatchObject({ changed: 1, added: 0, removed: [] })
+    expect(plan.steps.map((s) => s.old)).toEqual([0, 1, 2])
+  })
+  it('keeps a literal backslash before a separator', () => {
+    const [one] = [b('C:\\~x', 'y')]
+    expect(planDeckText([one], deckToText([one])).changed).toBe(0)
+  })
+})
+
 describe('leeches', async () => {
   const { isLeech, LEECH_AT } = await import('./learn')
   it('counts Learn misses plus spaced-review lapses', () => {

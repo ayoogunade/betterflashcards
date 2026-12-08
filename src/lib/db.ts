@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { clozeCount, stripCloze } from './cloze'
-import { textToHtml, type ParsedCard } from './importParser'
+import { textToHtml, type ParsedCard, type planDeckText } from './importParser'
 import { getPrefs } from './prefs'
 import {
   DEFAULT_DECK_SETTINGS,
@@ -237,6 +237,24 @@ export async function importCards(deckId: string, parsed: ParsedCard[], replace:
     for (const p of parsed) {
       await addCard(deckId, { type: p.type, front: textToHtml(p.front), back: p.back ? textToHtml(p.back) : '' }, order++)
     }
+  })
+}
+
+/**
+ * Save the deck's `term ~ definition *` text (see planDeckText): unchanged rows keep their card,
+ * edited rows update theirs in place (keeping progress), new rows are added, missing ones deleted.
+ */
+export async function applyDeckText(deckId: string, cards: Card[], plan: ReturnType<typeof planDeckText>) {
+  const t = now()
+  await db.transaction('rw', [db.cards, db.cardStates, db.decks, db.tombstones], async () => {
+    for (const [i, step] of plan.steps.entries()) {
+      const card = step.old === undefined ? undefined : cards[step.old]
+      const row = step.row
+      if (card && row) await updateCard(card.id, { type: row.type, front: textToHtml(row.front), back: row.back ? textToHtml(row.back) : '', sort_order: i })
+      else if (row) await addCard(deckId, { type: row.type, front: textToHtml(row.front), back: row.back ? textToHtml(row.back) : '' }, i)
+      else if (card && card.sort_order !== i) await db.cards.update(card.id, { sort_order: i, updated_at: t })
+    }
+    for (const k of plan.removed) await updateCard(cards[k].id, { deleted_at: t })
   })
 }
 

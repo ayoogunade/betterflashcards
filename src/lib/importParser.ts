@@ -38,13 +38,18 @@ function resolve(opts: ImportOptions): { term: string; row: string } {
 export function parseImport(text: string, opts: ImportOptions): ParsedCard[] {
   const { term, row } = resolve(opts)
   if (!row) return []
-  const rows = text.replace(/\r\n?/g, '\n').split(row)
+  // With ~ and *, a backslash keeps the character literal (\~ and \*), so text written by
+  // deckToText reads back the same even when a card contains those characters.
+  const escapes = opts.termSep === 'tilde' || opts.rowSep === 'star'
+  const hide = (s: string) => (escapes ? s.replace(/\\([~*])/g, (_m, c: string) => (c === '~' ? '\u0001' : '\u0002')) : s)
+  const show = (s: string) => (escapes ? s.replace(/\u0001/g, '~').replace(/\u0002/g, '*') : s)
+  const rows = hide(text.replace(/\r\n?/g, '\n')).split(row)
   const cards: ParsedCard[] = []
   for (const raw of rows) {
     if (!raw.trim()) continue
     const idx = term ? raw.indexOf(term) : -1
-    const front = (idx >= 0 ? raw.slice(0, idx) : raw).trim()
-    const back = (idx >= 0 ? raw.slice(idx + term.length) : '').trim()
+    const front = show((idx >= 0 ? raw.slice(0, idx) : raw).trim())
+    const back = show((idx >= 0 ? raw.slice(idx + term.length) : '').trim())
     if (!front && !back) continue
     cards.push({ type: hasCloze(front) ? 'cloze' : 'basic', front, back })
   }
@@ -59,9 +64,10 @@ export function textToHtml(text: string): string {
   return `<p>${esc.replace(/\n/g, '<br>')}</p>`
 }
 
-/** One field as plain text for export: line breaks become " / " so each card stays on one row. */
-function fieldText(html: string): string {
+/** One field as plain-text lines. Images become "[image]" so an image-only side isn't blank. */
+function fieldLines(html: string): string[] {
   return html
+    .replace(/<img[^>]*>/gi, ' [image] ')
     .replace(/<br\s*\/?>|<\/(p|li|div|h\d)>/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ')
@@ -73,8 +79,10 @@ function fieldText(html: string): string {
     .split('\n')
     .map((l) => l.replace(/[\t ]+/g, ' ').trim())
     .filter(Boolean)
-    .join(' / ')
 }
+
+/** One field as plain text for export: line breaks become " / " so each card stays on one row. */
+const fieldText = (html: string) => fieldLines(html).join(' / ')
 
 /**
  * Tab-separated term/definition rows that Anki ("Import File") and Quizlet ("Import", tab +
@@ -90,4 +98,80 @@ export function exportTsv(cards: { type: 'basic' | 'cloze'; front: string; back:
     })
     .filter((row) => row.replace(/\t/g, '').trim())
     .join('\n')
+}
+
+// ---- Deck as editable text (term ~ definition *) ----
+
+type CardLike = { type: 'basic' | 'cloze'; front: string; back: string }
+const TILDE_STAR: ImportOptions = { termSep: 'tilde', rowSep: 'star' }
+const escapeSeps = (s: string) => s.replace(/[~*]/g, (c) => `\\${c}`)
+
+/** One card as a `term ~ definition` row, in plain text (line breaks kept). */
+export function cardToRow(c: CardLike): string {
+  return `${escapeSeps(fieldLines(c.front).join('\n'))} ~ ${escapeSeps(fieldLines(c.back).join('\n'))}`
+}
+
+/** The whole deck as the text it could have been imported from: `term ~ definition` rows ending in `*`. */
+export function deckToText(cards: CardLike[]): string {
+  return cards.map((c) => `${cardToRow(c)} *`).join('\n')
+}
+
+export type TextEditStep = { old?: number; row?: ParsedCard }
+
+/**
+ * Lines up a deck's cards with edited `~ / *` text. Rows whose text is unchanged keep their card
+ * untouched (formatting and progress included); an edited row inside a stretch of changes updates
+ * the card at the same place; extra rows are new cards and missing ones are removed.
+ * `steps` is the new order: `old` alone = keep, `old` + `row` = edit, `row` alone = add.
+ */
+export function planDeckText(cards: CardLike[], text: string): { steps: TextEditStep[]; removed: number[]; changed: number; added: number } {
+  const key = (p?: ParsedCard) => (p ? `${p.front}\u0000${p.back}` : '')
+  const oldRows = cards.map((c) => parseImport(cardToRow(c), TILDE_STAR)[0])
+  const oldKeys = oldRows.map(key)
+  const rows = parseImport(text, TILDE_STAR)
+  const newKeys = rows.map((r) => key(r))
+  const n = oldKeys.length
+  const m = newKeys.length
+  // Longest common subsequence of unchanged rows; these anchor the alignment.
+  const w = m + 1
+  const lcs = new Int32Array((n + 1) * w)
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      lcs[i * w + j] = oldKeys[i] === newKeys[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1])
+  const steps: TextEditStep[] = []
+  const removed: number[] = []
+  let changed = 0
+  let added = 0
+  let gapOld: number[] = []
+  let gapNew: number[] = []
+  const flush = () => {
+    gapNew.forEach((j, k) => {
+      if (k < gapOld.length) (steps.push({ old: gapOld[k], row: rows[j] }), changed++)
+      else (steps.push({ row: rows[j] }), added++)
+    })
+    removed.push(...gapOld.slice(gapNew.length))
+    gapOld = []
+    gapNew = []
+  }
+  let i = 0
+  let j = 0
+  while (i < n || j < m) {
+    if (i < n && j < m && oldKeys[i] === newKeys[j]) {
+      flush()
+      steps.push({ old: i++ })
+      j++
+    } else if (j < m && (i >= n || lcs[i * w + j + 1] >= lcs[(i + 1) * w + j])) gapNew.push(j++)
+    else gapOld.push(i++)
+  }
+  flush()
+  // A card that moved and was edited looks removed + added; if the term still matches, keep the card.
+  for (const step of steps) {
+    if (step.old !== undefined || !step.row) continue
+    const at = removed.findIndex((k) => oldRows[k]?.front === step.row!.front)
+    if (at < 0) continue
+    step.old = removed.splice(at, 1)[0]
+    added--
+    changed++
+  }
+  return { steps, removed, changed, added }
 }

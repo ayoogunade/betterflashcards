@@ -1,12 +1,13 @@
 import { Brain, CalendarClock, ChevronDown, ChevronRight, CopyPlus, Folder, FolderPlus, Layers, Merge, Plus, Search, Settings as SettingsIcon, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { NO_FOLDER, useDeckDrag } from '../components/DeckDrag'
 import { DeckMenu } from '../components/DeckMenu'
 import { DeckRow } from '../components/DeckRow'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { SyncBadge } from '../components/SyncBadge'
 import { Empty, ICON, Sheet, useToast } from '../components/ui'
-import { addCard, alive, copyIntoNewDeck, createDeck, createFolder, deleteFolder, htmlToText } from '../lib/db'
+import { addCard, alive, copyIntoNewDeck, createDeck, createFolder, deleteFolder, htmlToText, updateDeck } from '../lib/db'
 import { useDecks, useFolders, useKeys } from '../lib/hooks'
 import { getPrefs } from '../lib/prefs'
 import { dueCounts } from '../lib/srs'
@@ -26,6 +27,17 @@ export function Home() {
   const [folderName, setFolderName] = useState('')
   const [editing, setEditing] = useState<{ card: Card; fresh?: boolean } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const drag = useDeckDrag((deck, folderId) => {
+    const from = deck.folder_id ?? null
+    void updateDeck(deck.id, { folder_id: folderId })
+    const name = folders.find((f) => f.id === folderId)?.name
+    toast.show({ msg: name ? `Moved to ${name}` : 'Moved out of folder', action: { label: 'Undo', run: () => updateDeck(deck.id, { folder_id: from }) } })
+  })
+  /** A section decks can be dropped on; it lights up while a deck is being dragged. */
+  const zone = (key: string) => {
+    const z = drag.zoneProps(key)
+    return { 'data-drop': z['data-drop'], className: `section ${z.className ?? ''}` }
+  }
 
   const decks = useMemo(
     () => (data?.decks ?? []).filter(alive).sort((a, b) => (b.last_studied_at ?? b.updated_at).localeCompare(a.last_studied_at ?? a.updated_at)),
@@ -80,6 +92,7 @@ export function Home() {
       selecting={selecting}
       selected={selected.includes(d.id)}
       onToggle={() => setSelected((s) => (s.includes(d.id) ? s.filter((x) => x !== d.id) : [...s, d.id]))}
+      dragProps={folders.length && !selecting ? drag.rowProps(d) : undefined}
     />
   )
 
@@ -218,7 +231,7 @@ export function Home() {
             const inFolder = decks.filter((d) => d.folder_id === f.id)
             const open = !collapsed[f.id]
             return (
-              <div className="section" key={f.id}>
+              <div {...zone(f.id)} key={f.id}>
                 <div className="row">
                   <button
                     className="section-title btn-ghost"
@@ -246,14 +259,14 @@ export function Home() {
                     </button>
                   )}
                 </div>
-                {open && (inFolder.length ? <div className="list">{inFolder.map(row)}</div> : <div className="small muted">Empty. Move a deck here from its menu.</div>)}
+                {open && (inFolder.length ? <div className="list">{inFolder.map(row)}</div> : <div className="small muted">Empty. Drag a deck here, or use its menu.</div>)}
               </div>
             )
           })}
-          {loose.length > 0 && (
-            <div className="section">
+          {(loose.length > 0 || drag.dragging) && (
+            <div {...zone(NO_FOLDER)}>
               <h3 className="section-title">{folders.length ? 'Other decks' : 'All decks'}</h3>
-              <div className="list">{loose.map(row)}</div>
+              {loose.length ? <div className="list">{loose.map(row)}</div> : <div className="small muted">Drop here to take it out of its folder.</div>}
             </div>
           )}
         </>
@@ -285,6 +298,7 @@ export function Home() {
         </Sheet>
       )}
       {editing && <EditCardSheet card={editing.card} fresh={editing.fresh} pickDeck={editing.fresh} onClose={() => setEditing(null)} />}
+      {drag.ghost}
       {toast.node}
     </div>
   )

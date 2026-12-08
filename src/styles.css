@@ -762,3 +762,24 @@ button.list-item:hover, a.list-item:hover { background: var(--surface-2); }
 .type-result > span { color: var(--ink); }
 .tw-extra { color: var(--danger); text-decoration: line-through; }
 .tw-missing { color: var(--st-mastered); text-decoration: underline; font-weight: 600; }
+
+/* Dragging decks onto folders (Home) */
+.drag-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.drop-zone { outline: 2px dashed var(--line); outline-offset: 6px; border-radius: var(--radius); transition: outline-color 0.12s, background 0.12s; }
+.drop-zone.over { outline-color: var(--accent); background: var(--accent-soft); }
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  transform: translate(14px, -130%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
