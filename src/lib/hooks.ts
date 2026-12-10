@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { alive, db, deckCards, decksInGroup, isBlankCard, isGroupKey, isSkipped } from './db'
+import { byName } from './deckSort'
 import { usePrefs } from './prefs'
 import { dueCounts } from './srs'
 import { DEFAULT_DECK_SETTINGS, type Card, type CardState, type Deck } from './types'
@@ -117,7 +118,7 @@ export function useDecks() {
 }
 
 export function useFolders() {
-  return useLiveQuery(async () => (await db.folders.toArray()).filter(alive).sort((a, b) => a.name.localeCompare(b.name)), [])
+  return useLiveQuery(async () => (await db.folders.toArray()).filter(alive).sort((a, b) => byName(a.name, b.name)), [])
 }
 
 /** Space, Enter, Up and Down all flip the study card back and forth. */

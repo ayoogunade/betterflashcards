@@ -1,4 +1,4 @@
-import { Brain, CalendarClock, ChevronDown, ChevronRight, ClipboardPaste, CopyPlus, Folder, FolderPlus, Layers, Merge, MoreHorizontal, Plus, Search, Settings as SettingsIcon, Trash2, X } from 'lucide-react'
+import { ArrowUpDown, Brain, CalendarClock, ChevronDown, ChevronRight, ClipboardPaste, CopyPlus, Folder, FolderPlus, Layers, Merge, MoreHorizontal, Plus, Search, Settings as SettingsIcon, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { NO_FOLDER, useDeckDrag } from '../components/DeckDrag'
@@ -8,6 +8,7 @@ import { ImportSheet } from '../components/ImportSheet'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { SyncBadge } from '../components/SyncBadge'
 import { Empty, ICON, Sheet, useToast } from '../components/ui'
+import { DECK_SORTS, DEFAULT_DECK_SORT, sortDecks } from '../lib/deckSort'
 import { addCard, alive, copyIntoNewDeck, createDeck, createFolder, deleteFolder, htmlToText, renameFolder, updateDeck } from '../lib/db'
 import { useDecks, useFolders, useKeepScroll, useKeys } from '../lib/hooks'
 import { getPrefs, setPrefs, usePrefs } from '../lib/prefs'
@@ -26,7 +27,9 @@ export function Home() {
   const [menuDeck, setMenuDeck] = useState<Deck | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
-  const { collapsed } = usePrefs()
+  const { collapsed, deckSort } = usePrefs()
+  /** The folder whose deck order is being picked ('' for decks in no folder). */
+  const [sortFor, setSortFor] = useState<{ key: string; name: string } | null>(null)
   /** New folder, or rename / delete an existing one. */
   const [folderSheet, setFolderSheet] = useState<'new' | FolderRow | null>(null)
   const [pasting, setPasting] = useState(false)
@@ -76,7 +79,7 @@ export function Home() {
   }
 
   useKeys((e) => {
-    if (menuDeck || folderSheet || editing || pasting) return
+    if (menuDeck || folderSheet || editing || pasting || sortFor) return
     if (e.key === '/') {
       e.preventDefault()
       searchRef.current?.focus()
@@ -112,7 +115,18 @@ export function Home() {
   const pinned = decks.filter((d) => d.pinned)
   const dueDecks = decks.filter((d) => dueOf(d) > 0)
   const recent = decks.filter((d) => d.last_studied_at).slice(0, 3)
-  const loose = decks.filter((d) => !d.folder_id || !folders.some((f) => f.id === d.folder_id))
+  /** A folder's decks in the order picked for it. */
+  const sorted = (key: string, list: Deck[]) =>
+    sortDecks(list, deckSort[key] ?? DEFAULT_DECK_SORT, { due: dueOf, count: (d) => data.counts.get(d.id) ?? 0 })
+  const sortButton = (key: string, name: string) => {
+    const label = DECK_SORTS.find((o) => o.id === (deckSort[key] ?? DEFAULT_DECK_SORT))!.label
+    return (
+      <button className="icon-btn sm" aria-label={`Sort decks in ${name}`} title={`Sorted: ${label}`} onClick={() => setSortFor({ key, name })}>
+        <ArrowUpDown size={18} />
+      </button>
+    )
+  }
+  const loose = sorted(NO_FOLDER, decks.filter((d) => !d.folder_id || !folders.some((f) => f.id === d.folder_id)))
 
   return (
     <div className="page wide">
@@ -251,7 +265,7 @@ export function Home() {
             </div>
           )}
           {folders.map((f) => {
-            const inFolder = decks.filter((d) => d.folder_id === f.id)
+            const inFolder = sorted(f.id, decks.filter((d) => d.folder_id === f.id))
             const open = !collapsed[f.id]
             return (
               <div {...zone(f.id)} key={f.id}>
@@ -266,6 +280,7 @@ export function Home() {
                     <Folder size={16} /> {f.name} · {inFolder.length}
                   </button>
                   <span className="spacer grow" />
+                  {inFolder.length > 1 && !selecting && sortButton(f.id, f.name)}
                   {inFolder.length > 0 && !selecting && (
                     <>
                       <Link className="icon-btn sm" to={`/deck/folder:${f.id}/learn`} aria-label={`Learn every deck in ${f.name}`} title="Learn this folder">
@@ -288,7 +303,10 @@ export function Home() {
           })}
           {(loose.length > 0 || drag.dragging) && (
             <div {...zone(NO_FOLDER)}>
-              <h3 className="section-title">{folders.length ? 'Other decks' : 'All decks'}</h3>
+              <div className="row" style={{ marginBottom: 8 }}>
+                <h3 className="section-title grow" style={{ margin: 0 }}>{folders.length ? 'Other decks' : 'All decks'}</h3>
+                {loose.length > 1 && !selecting && sortButton(NO_FOLDER, folders.length ? 'Other decks' : 'All decks')}
+              </div>
               {loose.length ? <div className="list">{loose.map(row)}</div> : <div className="small muted">Drop here to take it out of its folder.</div>}
             </div>
           )}
@@ -331,6 +349,23 @@ export function Home() {
               <Trash2 size={18} /> Delete folder, keep its decks
             </button>
           )}
+        </Sheet>
+      )}
+      {sortFor && (
+        <Sheet title={`Sort ${sortFor.name}`} onClose={() => setSortFor(null)}>
+          <div className="menu">
+            {DECK_SORTS.map((o) => (
+              <button
+                key={o.id}
+                onClick={() => {
+                  setPrefs({ deckSort: { ...deckSort, [sortFor.key]: o.id } })
+                  setSortFor(null)
+                }}
+              >
+                <ArrowUpDown size={ICON} /> {o.label} {(deckSort[sortFor.key] ?? DEFAULT_DECK_SORT) === o.id && <span className="chip">current</span>}
+              </button>
+            ))}
+          </div>
         </Sheet>
       )}
       {pasting && <ImportSheet onClose={() => setPasting(false)} onDone={(_n, deckId) => nav(`/deck/${deckId}`)} />}

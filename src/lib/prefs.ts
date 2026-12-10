@@ -2,6 +2,7 @@
 // Kept in localStorage on purpose: an iPhone and a Mac can want different text sizes.
 
 import { useSyncExternalStore } from 'react'
+import type { DeckSort } from './deckSort'
 import type { SavedRound } from './learn'
 import { DEFAULT_DECK_SETTINGS, type DeckSettings } from './types'
 
@@ -17,10 +18,12 @@ export interface Prefs {
   lastDeck?: string
   /** Library folders that are folded shut, by id. */
   collapsed: Record<string, boolean>
+  /** Deck order inside each library folder, by folder id ('' for decks in no folder). A to Z when unset. */
+  deckSort: Record<string, DeckSort>
 }
 
 const KEY = 'bf-prefs'
-const DEFAULTS: Prefs = { theme: 'system', cardScale: 1, deckDefaults: DEFAULT_DECK_SETTINGS, groupSettings: {}, collapsed: {} }
+const DEFAULTS: Prefs = { theme: 'system', cardScale: 1, deckDefaults: DEFAULT_DECK_SETTINGS, groupSettings: {}, collapsed: {}, deckSort: {} }
 
 function load(): Prefs {
   try {
