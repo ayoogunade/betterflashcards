@@ -8,6 +8,9 @@ self-graded by flipping, never typed.
 - **Spaced review:** FSRS (via [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)) or
   fixed intervals per button.
 - **Flashcards:** flip through, optionally sorting into Know / Don't know.
+- Learn just the starred, leech or still-learning cards, skip a card until tomorrow, and pick up an
+  unfinished round where you left it.
+- Paste `term ~ definition *` text to make a whole deck; restore deleted cards from Trash for 30 days.
 - Rich text, LaTeX (`$...$`), images and fill-in-the-blank (`{{...}}`) cards; paste import; stats with
   a review heatmap; JSON backup; keyboard shortcuts (`?`).
 - Works offline (IndexedDB via Dexie). Optional sync through Supabase.

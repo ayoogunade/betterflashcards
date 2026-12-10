@@ -1,4 +1,5 @@
 import katex from 'katex'
+import { useSyncExternalStore } from 'react'
 import { renderCloze } from './cloze'
 import { htmlToText } from './db'
 import type { Card, CardState, Direction } from './types'
@@ -91,11 +92,39 @@ export function autoHint(text: string): string {
     .join(' ')
 }
 
+let utterance: SpeechSynthesisUtterance | null = null
+const speechListeners = new Set<() => void>()
+function setUtterance(u: SpeechSynthesisUtterance | null) {
+  utterance = u
+  speechListeners.forEach((l) => l())
+}
+
+export function stopSpeaking() {
+  if (!utterance) return
+  window.speechSynthesis.cancel()
+  setUtterance(null)
+}
+
 export function speak(text: string) {
   if (!('speechSynthesis' in window) || !text) return
   window.speechSynthesis.cancel()
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text))
+  const u = new SpeechSynthesisUtterance(text)
+  // A cancelled reading ends late, so only the current one may clear the state.
+  u.onend = u.onerror = () => {
+    if (utterance === u) setUtterance(null)
+  }
+  setUtterance(u)
+  window.speechSynthesis.speak(u)
 }
+
+/** Read aloud button: starts reading, or stops if something is being read. */
+export const toggleSpeak = (text: string) => (utterance ? stopSpeaking() : speak(text))
+
+export const useSpeaking = () =>
+  useSyncExternalStore(
+    (l) => (speechListeners.add(l), () => speechListeners.delete(l)),
+    () => !!utterance,
+  )
 
 export function isLong(html: string) {
   return html.length > 220 || /<(ul|ol|pre|img)/.test(html)

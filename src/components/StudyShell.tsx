@@ -1,21 +1,24 @@
-import { Settings2, X } from 'lucide-react'
+import { CalendarOff, Pause, Settings2, Undo2, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ICON, NumberInput, Seg, Setting, Sheet, Switch } from './ui'
-import { isGroupKey, resetProgress, updateDeck } from '../lib/db'
-import { backHref } from '../lib/hooks'
+import { ICON, NumberInput, Seg, Setting, Sheet, Switch, useToast } from './ui'
+import { isGroupKey, resetProgress, tomorrow, updateCard, updateDeck } from '../lib/db'
+import { backHref, useKeys } from '../lib/hooks'
 import { getPrefs, setPrefs } from '../lib/prefs'
 import { GRADES, GRADE_LABEL, formatInterval } from '../lib/srs'
-import type { Deck, DeckSettings, Direction } from '../lib/types'
+import type { Card, Deck, DeckSettings, Direction } from '../lib/types'
 
 /** Header (close, title, options) + round progress bar shared by every study mode. */
 export function StudyShell({
   deck,
+  note,
   progress,
   onOptions,
   children,
 }: {
   deck: Deck
+  /** Shown after the title, e.g. the filter being studied. */
+  note?: string
   progress: number | null
   onOptions: () => void
   children: ReactNode
@@ -27,7 +30,10 @@ export function StudyShell({
         <button className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={() => nav(backHref(deck.id))}>
           <X size={ICON} />
         </button>
-        <div className="title truncate">{deck.title}</div>
+        <div className="title truncate">
+          {deck.title}
+          {note && <span className="muted"> · {note}</span>}
+        </div>
         <button className="icon-btn" aria-label="Study options" onClick={onOptions}>
           <Settings2 size={ICON} />
         </button>
@@ -39,6 +45,46 @@ export function StudyShell({
     </div>
   )
 }
+
+/**
+ * The row under the answer buttons, shared by every study mode: undo, skip until tomorrow (S), suspend (P).
+ * A card put aside leaves the session through useGoneCards; `onRestore` puts it back when that's undone.
+ */
+export function useStudyActions({ card, keys, onUndo, onRestore }: { card?: Card; keys: boolean; onUndo?: () => void; onRestore: (cardIds: string[]) => void }) {
+  const toast = useToast()
+  const setAside = async (msg: string, patch: Partial<Card>, back: Partial<Card>) => {
+    if (!card) return
+    await updateCard(card.id, patch)
+    toast.show({ msg, action: { label: 'Undo', run: () => void updateCard(card.id, back).then(() => onRestore([card.id])) } })
+  }
+  const skip = () => setAside('Skipped until tomorrow', { skip_until: tomorrow() }, { skip_until: null })
+  const suspend = () => setAside('Suspended: left out of study', { suspended: true }, { suspended: false })
+  useKeys((e) => {
+    if (!keys || !card || e.repeat) return
+    if (e.key.toLowerCase() === 's') void skip()
+    else if (e.key.toLowerCase() === 'p') void suspend()
+  })
+  const row = (
+    <div className="study-actions">
+      {onUndo && (
+        <button className="btn btn-ghost small" onClick={onUndo} aria-label="Undo last answer" title="Undo last answer (Z)">
+          <Undo2 size={16} /> Undo
+        </button>
+      )}
+      <button className="btn btn-ghost small" onClick={skip} aria-label="Skip this card until tomorrow" title="Skip until tomorrow (S)">
+        <CalendarOff size={16} /> Skip today
+      </button>
+      <button className="btn btn-ghost small" onClick={suspend} aria-label="Suspend this card" title="Suspend: leave it out of study (P)">
+        <Pause size={16} /> Suspend
+      </button>
+    </div>
+  )
+  return { row, toast: toast.node }
+}
+
+/** Why a study screen has nothing to show. */
+export const emptyReason = (data: { cards: Card[] } | null | undefined) =>
+  data?.cards.length ? 'The cards here are suspended or skipped until tomorrow.' : 'Add some cards first.'
 
 type OptionKey = keyof DeckSettings
 

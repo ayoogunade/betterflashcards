@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef } from 'react'
-import { alive, db, deckCards, decksInGroup, isBlankCard, isGroupKey } from './db'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { alive, db, deckCards, decksInGroup, isBlankCard, isGroupKey, isSkipped } from './db'
 import { usePrefs } from './prefs'
+import { dueCounts } from './srs'
 import { DEFAULT_DECK_SETTINGS, type Card, type CardState, type Deck } from './types'
 
 export interface DeckData {
@@ -43,10 +44,10 @@ export function useDeck(deckId: string | undefined): DeckData | null | undefined
   }, [deckId, deckDefaults, groupSettings])
 }
 
-/** The states a study mode works through: suspended cards left out, and only starred ones if asked. */
+/** The states a study mode works through: suspended and skipped cards left out, and only starred ones if asked. */
 export function studyStates(data: DeckData | null | undefined, starredOnly: boolean | undefined): CardState[] {
   if (!data) return []
-  const ok = new Set(data.cards.filter((c) => !c.suspended && (!starredOnly || c.starred)).map((c) => c.id))
+  const ok = new Set(data.cards.filter((c) => !c.suspended && !isSkipped(c) && (!starredOnly || c.starred)).map((c) => c.id))
   return data.states.filter((s) => ok.has(s.card_id))
 }
 
@@ -75,14 +76,15 @@ export function useAddedCards(data: DeckData | null | undefined, onKeys: (keys: 
   }
 }
 
-/** Cards deleted mid-study leave the session: `onGone` gets the study keys that vanished from the live data. */
+/** Cards deleted, suspended or skipped mid-study leave the session: `onGone` gets the study keys that vanished from the live data. */
 export function useGoneCards(data: DeckData | null | undefined, onGone: (keys: Set<string>) => void) {
   const prev = useRef<Set<string> | null>(null)
   const latest = useRef(onGone)
   latest.current = onGone
-  useEffect(() => {
+  // Before paint, so the removed card never flashes.
+  useLayoutEffect(() => {
     if (!data) return
-    const keys = new Set(data.states.map((s) => s.key))
+    const keys = new Set(studyStates(data, false).map((s) => s.key))
     const gone = new Set([...(prev.current ?? [])].filter((k) => !keys.has(k)))
     prev.current = keys
     if (gone.size) latest.current(gone)
@@ -107,7 +109,10 @@ export function useDecks() {
     }
     const counts = new Map<string, number>()
     for (const c of cards) counts.set(c.deck_id, (counts.get(c.deck_id) ?? 0) + 1)
-    return { decks, byDeck, counts, cards }
+    // Skipped cards keep counting towards mastery, but aren't due today.
+    const skipped = new Set(cards.filter(isSkipped).map((c) => c.id))
+    const due = (d: Deck) => dueCounts((byDeck.get(d.id) ?? []).filter((s) => !skipped.has(s.card_id)), d.settings.newPerDay, Date.now())
+    return { decks, byDeck, counts, cards, due }
   }, [])
 }
 
@@ -132,4 +137,19 @@ export function useKeys(handler: (e: KeyboardEvent) => void) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+}
+
+const scrollPos = new Map<string, number>()
+
+/** Come back to a page where you left it. `ready` is when its content is on screen. */
+export function useKeepScroll(key: string, ready: boolean) {
+  useLayoutEffect(() => {
+    // Opening a deck from the library starts at its top; only trips away from the deck itself keep its place.
+    if (key === '/') for (const k of scrollPos.keys()) if (k !== '/') scrollPos.delete(k)
+    if (!ready) return
+    window.scrollTo(0, scrollPos.get(key) ?? 0)
+    const save = () => scrollPos.set(key, window.scrollY)
+    window.addEventListener('scroll', save, { passive: true })
+    return () => window.removeEventListener('scroll', save)
+  }, [key, ready])
 }

@@ -5,7 +5,6 @@ import { ICON, MasteryBar, StatGrid } from '../components/ui'
 import { alive } from '../lib/db'
 import { useDecks } from '../lib/hooks'
 import { masteryPercent } from '../lib/learn'
-import { dueCounts } from '../lib/srs'
 
 /** Activity across every deck: heatmap, streak, status totals, and each deck's mastery and due counts. */
 export function Stats() {
@@ -16,7 +15,6 @@ export function Stats() {
   const decks = data.decks.filter(alive).sort((a, b) => a.title.localeCompare(b.title))
   const all = decks.flatMap((d) => data.byDeck.get(d.id) ?? [])
   const statuses = all.map((s) => s.status)
-  const t = Date.now()
 
   return (
     <div className="page">
@@ -45,7 +43,7 @@ export function Stats() {
         <div className="list">
           {decks.map((d) => {
             const states = data.byDeck.get(d.id) ?? []
-            const due = dueCounts(states, d.settings.newPerDay, t)
+            const due = data.due(d)
             return (
               <Link key={d.id} to={`/deck/${d.id}`} className="list-item" style={{ display: 'block' }}>
                 <div className="row">

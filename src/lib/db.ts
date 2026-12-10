@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { clozeCount, stripCloze } from './cloze'
 import { textToHtml, type ParsedCard, type planDeckText } from './importParser'
-import { getPrefs } from './prefs'
+import { clearRounds, getPrefs } from './prefs'
 import {
   DEFAULT_DECK_SETTINGS,
   type Card,
@@ -93,6 +93,16 @@ export function isBlankCard(card: Pick<Card, 'front' | 'back'>): boolean {
   return empty(card.front) && empty(card.back)
 }
 
+/** Skipped until tomorrow from a study screen, and tomorrow hasn't come yet. */
+export const isSkipped = (card: Pick<Card, 'skip_until'>) => !!card.skip_until && Date.parse(card.skip_until) > Date.now()
+
+/** Next local midnight. */
+export function tomorrow(): string {
+  const d = new Date()
+  d.setHours(24, 0, 0, 0)
+  return d.toISOString()
+}
+
 /** Study screens can run on one deck, a folder (`folder:<id>`), or every deck (`all`). */
 export const isGroupKey = (key?: string) => key === 'all' || !!key?.startsWith('folder:')
 
@@ -146,7 +156,7 @@ export async function destroyDeck(id: string) {
   })
 }
 
-const TRASH_DAYS = 30
+export const TRASH_DAYS = 30
 
 export async function purgeTrash() {
   const cutoff = Date.now() - TRASH_DAYS * 86400_000
@@ -256,6 +266,19 @@ export async function deleteCard(id: string) {
   await updateCard(id, { deleted_at: now() })
 }
 
+/** Cards deleted in the last 30 days from decks that still exist, newest first. */
+export async function deletedCards(): Promise<Card[]> {
+  const cutoff = Date.now() - TRASH_DAYS * 86400_000
+  const live = new Set((await db.decks.toArray()).filter(alive).map((d) => d.id))
+  return (await db.cards.toArray())
+    .filter((c) => c.deleted_at && Date.parse(c.deleted_at) >= cutoff && live.has(c.deck_id) && !isBlankCard(c))
+    .sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!) || a.sort_order - b.sort_order)
+}
+
+export async function restoreCards(ids: string[]) {
+  for (const id of ids) await updateCard(id, { deleted_at: null })
+}
+
 export async function importCards(deckId: string, parsed: ParsedCard[], replace: boolean) {
   await db.transaction('rw', [db.cards, db.cardStates, db.decks, db.tombstones], async () => {
     if (replace) {
@@ -335,9 +358,10 @@ async function touchDeck(deckId: string) {
   await db.decks.update(deckId, { updated_at: now() })
 }
 
-/** Keep one CardState per study item: 1 for basic cards, one per blank group for cloze cards. */
+/** Keep one CardState per study item: 1 for basic cards, one per blank group for cloze cards. Deleted cards keep theirs, so a restored card has its progress. */
 export async function syncStates(card: Card) {
-  const want = card.deleted_at ? 0 : card.type === 'cloze' ? clozeCount(card.front) : 1
+  if (card.deleted_at) return
+  const want = card.type === 'cloze' ? clozeCount(card.front) : 1
   const existing = await db.cardStates.where('card_id').equals(card.id).toArray()
   const t = now()
   await hardDelete('cardStates', existing.filter((s) => s.sub_index >= want).map((s) => s.key))
@@ -364,6 +388,7 @@ export async function syncStates(card: Card) {
 export async function resetProgress(deckId: string, what: 'study' | 'schedule' = 'study') {
   const t = now()
   const states = await db.cardStates.where('deck_id').anyOf(await decksInGroup(deckId)).toArray()
+  if (what === 'study') clearRounds()
   const patch = what === 'study' ? { status: 'new' as const, streak: 0, know_pile: null } : { srs: null }
   await db.cardStates.bulkPut(states.map((s) => ({ ...s, ...patch, updated_at: t })))
 }
@@ -383,10 +408,19 @@ export async function createFolder(name: string): Promise<Folder> {
   return folder
 }
 
-export async function deleteFolder(id: string) {
+export async function renameFolder(id: string, name: string) {
+  await db.folders.update(id, { name, updated_at: now() })
+}
+
+/** Delete a folder; its decks move out of it. Returns an undo. */
+export async function deleteFolder(id: string): Promise<() => Promise<void>> {
   const decks = await db.decks.where('folder_id').equals(id).toArray()
   for (const d of decks) await updateDeck(d.id, { folder_id: null })
   await db.folders.update(id, { deleted_at: now(), updated_at: now() })
+  return async () => {
+    await db.folders.update(id, { deleted_at: null, updated_at: now() })
+    for (const d of decks) await updateDeck(d.id, { folder_id: id })
+  }
 }
 
 // ---- Persistence ----

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { StudyCard } from '../components/StudyCard'
-import { StudyOptions, StudyShell } from '../components/StudyShell'
+import { StudyOptions, StudyShell, emptyReason, useStudyActions } from '../components/StudyShell'
 import { TypeAnswer } from '../components/TypeAnswer'
 import { Empty } from '../components/ui'
 import { db, hardDelete, logReview, now } from '../lib/db'
@@ -93,7 +93,7 @@ export function SpacedMode() {
     if (done) pick()
   })
 
-  // A deleted current card is skipped; undo can't restore a deleted card's state.
+  // A current card that was deleted, suspended or skipped gives way to the next; undo can't restore a deleted card's state.
   useGoneCards(data, (gone) => {
     setUndo((u) => u.filter((s) => !gone.has(s.prev.key)))
     if (current && gone.has(current)) pick()
@@ -149,6 +149,13 @@ export function SpacedMode() {
     setFlipped(true)
   }
 
+  const actions = useStudyActions({
+    card: done ? undefined : item?.card,
+    keys: !editing && !options,
+    onUndo: undo.length ? undoLast : undefined,
+    onRestore: addCards,
+  })
+
   useKeys((e) => {
     if (editing || options) return
     if (e.key === 'Escape') return nav(backHref(id))
@@ -189,7 +196,9 @@ export function SpacedMode() {
       </div>
 
       {eligible.length === 0 ? (
-        <Empty icon={<X size={40} />} title={settings.starredOnly ? 'No starred cards' : 'No cards to study'} />
+        <Empty icon={<X size={40} />} title={settings.starredOnly ? 'No starred cards' : 'No cards to study'}>
+          <p>{settings.starredOnly ? 'Turn off "Starred cards only" in Options.' : emptyReason(data)}</p>
+        </Empty>
       ) : done || !item ? (
         <Empty icon={<CalendarCheck size={44} />} title="All caught up">
           <p>
@@ -240,13 +249,7 @@ export function SpacedMode() {
               <button onClick={flip}>Flip</button>
             </div>
           )}
-          <div className="row" style={{ justifyContent: 'center', marginTop: 6 }}>
-            {undo.length > 0 && (
-              <button className="btn btn-ghost small" onClick={undoLast} aria-label="Undo last answer">
-                <Undo2 size={16} /> Undo
-              </button>
-            )}
-          </div>
+          {actions.row}
           <div className="kbd-hint">Space / Enter / ↑↓ flip · 1–4 or ← again, → good · Z undo</div>
         </>
       )}
@@ -261,6 +264,7 @@ export function SpacedMode() {
         />
       )}
       {editing && <EditCardSheet card={editing} onClose={() => setEditing(null)} onAdded={addCards} />}
+      {actions.toast}
     </StudyShell>
   )
 }

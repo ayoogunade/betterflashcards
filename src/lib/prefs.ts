@@ -2,6 +2,7 @@
 // Kept in localStorage on purpose: an iPhone and a Mac can want different text sizes.
 
 import { useSyncExternalStore } from 'react'
+import type { SavedRound } from './learn'
 import { DEFAULT_DECK_SETTINGS, type DeckSettings } from './types'
 
 export type Theme = 'system' | 'light' | 'dark'
@@ -14,10 +15,12 @@ export interface Prefs {
   groupSettings: Record<string, Partial<DeckSettings>>
   /** Deck that quick add from the library used last. */
   lastDeck?: string
+  /** Library folders that are folded shut, by id. */
+  collapsed: Record<string, boolean>
 }
 
 const KEY = 'bf-prefs'
-const DEFAULTS: Prefs = { theme: 'system', cardScale: 1, deckDefaults: DEFAULT_DECK_SETTINGS, groupSettings: {} }
+const DEFAULTS: Prefs = { theme: 'system', cardScale: 1, deckDefaults: DEFAULT_DECK_SETTINGS, groupSettings: {}, collapsed: {} }
 
 function load(): Prefs {
   try {
@@ -65,4 +68,41 @@ export function applyPrefs() {
     const scheme = m.getAttribute('media')?.includes('dark') ? 'dark' : 'light'
     m.setAttribute('content', THEME_BG[prefs.theme === 'system' ? scheme : prefs.theme])
   })
+}
+
+// ---- Unfinished Learn rounds, one per deck, folder or filter ----
+
+const ROUNDS = 'bf-rounds'
+const ROUND_TTL = 86_400_000
+
+function rounds(): Record<string, SavedRound> {
+  try {
+    const all = JSON.parse(localStorage.getItem(ROUNDS) ?? '{}') as Record<string, SavedRound>
+    return Object.fromEntries(Object.entries(all).filter(([, r]) => Date.now() - r.at < ROUND_TTL))
+  } catch {
+    return {}
+  }
+}
+
+/** The round left unfinished in the last day, if any. */
+export const loadRound = (key: string): SavedRound | null => rounds()[key] ?? null
+
+export function saveRound(key: string, round: SavedRound | null) {
+  const all = rounds()
+  if (round) all[key] = round
+  else delete all[key]
+  try {
+    localStorage.setItem(ROUNDS, JSON.stringify(all))
+  } catch {
+    // Storage blocked: the round just won't resume.
+  }
+}
+
+/** After a progress reset, Learn starts fresh everywhere. */
+export function clearRounds() {
+  try {
+    localStorage.removeItem(ROUNDS)
+  } catch {
+    // Nothing saved.
+  }
 }

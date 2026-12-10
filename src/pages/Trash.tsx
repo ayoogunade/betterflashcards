@@ -1,13 +1,28 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeft, Layers, RotateCcw, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Empty, ICON } from '../components/ui'
-import { destroyDeck, restoreDeck } from '../lib/db'
+import { Empty, ICON, useToast } from '../components/ui'
+import { TRASH_DAYS, deletedCards, destroyDeck, htmlToText, restoreCards, restoreDeck } from '../lib/db'
 import { useDecks } from '../lib/hooks'
+import type { Card } from '../lib/types'
+
+const daysLeft = (deletedAt: string) => Math.max(0, TRASH_DAYS - Math.floor((Date.now() - Date.parse(deletedAt)) / 86400_000))
 
 export function Trash() {
   const data = useDecks()
-  if (!data) return null
+  const cards = useLiveQuery(deletedCards, [])
+  const toast = useToast()
+  if (!data || !cards) return null
   const trashed = data.decks.filter((d) => d.deleted_at).sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!))
+  const byDeck = new Map<string, Card[]>()
+  for (const c of cards) byDeck.set(c.deck_id, [...(byDeck.get(c.deck_id) ?? []), c])
+  const titleOf = (id: string) => data.decks.find((d) => d.id === id)?.title || 'Untitled deck'
+
+  const restore = async (list: Card[]) => {
+    await restoreCards(list.map((c) => c.id))
+    toast.show({ msg: `Restored ${list.length === 1 ? '1 card' : `${list.length} cards`} to ${titleOf(list[0].deck_id)}` })
+  }
+
   return (
     <div className="page">
       <div className="topbar">
@@ -16,14 +31,13 @@ export function Trash() {
         </Link>
         <h1>Trash</h1>
       </div>
-      <p className="small muted">Decks here are deleted for good 30 days after they were trashed.</p>
-      {trashed.length === 0 ? (
-        <Empty icon={<Trash2 size={40} />} title="Trash is empty" />
-      ) : (
-        <div className="list">
-          {trashed.map((d) => {
-            const days = Math.max(0, 30 - Math.floor((Date.now() - Date.parse(d.deleted_at!)) / 86400_000))
-            return (
+      <p className="small muted">You can restore decks and cards for {TRASH_DAYS} days after deleting them.</p>
+      {trashed.length === 0 && cards.length === 0 && <Empty icon={<Trash2 size={40} />} title="Trash is empty" />}
+      {trashed.length > 0 && (
+        <div className="section">
+          <h3 className="section-title">Decks</h3>
+          <div className="list">
+            {trashed.map((d) => (
               <div className="list-item" key={d.id}>
                 <div className="deck-icon">
                   <Layers size={ICON} />
@@ -31,7 +45,7 @@ export function Trash() {
                 <div className="grow">
                   <div style={{ fontWeight: 600 }}>{d.title || 'Untitled deck'}</div>
                   <div className="small muted">
-                    {data.counts.get(d.id) ?? 0} cards · {days} days left
+                    {data.counts.get(d.id) ?? 0} cards · {daysLeft(d.deleted_at!)} days left
                   </div>
                 </div>
                 <button className="icon-btn" aria-label={`Restore ${d.title}`} title="Restore" onClick={() => restoreDeck(d.id)}>
@@ -46,10 +60,37 @@ export function Trash() {
                   <Trash2 size={ICON} />
                 </button>
               </div>
-            )
-          })}
+            ))}
+          </div>
         </div>
       )}
+      {[...byDeck].map(([deckId, list]) => (
+        <div className="section" key={deckId}>
+          <div className="row" style={{ marginBottom: 8 }}>
+            <h3 className="section-title grow truncate" style={{ margin: 0 }}>Cards from {titleOf(deckId)}</h3>
+            {list.length > 1 && (
+              <button className="btn btn-ghost small" onClick={() => restore(list)}>
+                <RotateCcw size={16} /> Restore all {list.length}
+              </button>
+            )}
+          </div>
+          <div className="list">
+            {list.map((c) => (
+              <div className="list-item" key={c.id}>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="truncate" style={{ fontWeight: 600 }}>{htmlToText(c.front) || '(no term)'}</div>
+                  <div className="small muted truncate">{htmlToText(c.back)}</div>
+                  <div className="small muted">{daysLeft(c.deleted_at!)} days left</div>
+                </div>
+                <button className="icon-btn" aria-label={`Restore ${htmlToText(c.front) || 'card'}`} title="Restore" onClick={() => restore([c])}>
+                  <RotateCcw size={ICON} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {toast.node}
     </div>
   )
 }

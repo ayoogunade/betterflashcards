@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeftRight, Check, Link2, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Check, Lightbulb, Link2, Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { hasCloze } from '../lib/cloze'
 import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
@@ -61,6 +61,8 @@ export function CardFields({ card, focus = 'front', onTabOut, onShiftTabOut, act
   const { save, saved } = useCardSaver(card.id)
   const [type, setType] = useState<CardType>(card.type)
   const [field, setField] = useState<'front' | 'back'>(focus)
+  /** null until there is a hint or "Add hint" is pressed. */
+  const [hint, setHint] = useState<string | null>(card.hint || null)
 
   // What the editors show. `latest` tracks typing without re-rendering; `ver` remounts both editors
   // after a swap, so even the one being typed in shows its new text.
@@ -167,6 +169,25 @@ export function CardFields({ card, focus = 'front', onTabOut, onShiftTabOut, act
           </div>
         </div>
       </div>
+      {hint === null ? (
+        <button type="button" className="btn btn-ghost small" style={{ marginTop: 8 }} onClick={() => setHint('')}>
+          <Lightbulb size={16} /> Add hint
+        </button>
+      ) : (
+        <label style={{ display: 'block', marginTop: 10 }}>
+          <span className="side-label" style={{ display: 'block' }}>Hint</span>
+          <input
+            className="input"
+            autoFocus={!card.hint}
+            value={hint}
+            placeholder="Left empty, the hint is the answer's first letters"
+            onChange={(e) => {
+              setHint(e.target.value)
+              save({ hint: e.target.value.trim() || null })
+            }}
+          />
+        </label>
+      )}
       <CopiesNote card={card} />
     </div>
   )

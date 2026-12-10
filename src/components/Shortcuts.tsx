@@ -7,20 +7,22 @@ const EVENT = 'bf-shortcuts'
 export const openShortcuts = () => window.dispatchEvent(new Event(EVENT))
 
 const GROUPS: [string, [string, string][]][] = [
-  ['Library', [['/', 'Search'], ['N', 'New deck'], ['A', 'Add a card to any deck'], ['?', 'This list']]],
+  ['Library', [['/', 'Search'], ['N', 'New deck'], ['P', 'Paste a new deck'], ['A', 'Add a card to any deck'], ['?', 'This list']]],
   ['Deck', [['L', 'Learn'], ['F', 'Flashcards'], ['S', 'Spaced review'], ['E', 'Edit deck'], ['A', 'Add a card'], ['Esc', 'Back to library']]],
   [
     'Studying',
     [
       ['Space Enter ↑ ↓', 'Flip back and forth'],
       ['→ / ←', "Got it / didn't (Learn), know / don't know (Flashcards), Good / Again (Spaced). No need to flip first"],
-      ['1 / 2', "Learn: got it / didn't · Flashcards: know / don't know (after flipping)"],
+      ['1 / 2', "Learn: didn't get it / got it · Flashcards: don't know / know (after flipping)"],
       ['1 to 4', 'Spaced: Again / Hard / Good / Easy (after flipping)'],
       ['Z', 'Undo last answer'],
       ['H', 'Hint'],
-      ['R', 'Read aloud'],
+      ['R', 'Read aloud / stop'],
       ['E', 'Edit this card'],
       ['*', 'Star this card'],
+      ['S', 'Skip this card until tomorrow'],
+      ['P', 'Suspend this card'],
       ['Esc', 'Close'],
     ],
   ],

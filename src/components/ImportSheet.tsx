@@ -1,12 +1,23 @@
 import { useMemo, useState } from 'react'
-import { htmlToText, importCards } from '../lib/db'
+import { createDeck, htmlToText, importCards } from '../lib/db'
 import { parseImport, textToHtml, type RowSeparator, type TermSeparator } from '../lib/importParser'
 import type { Card } from '../lib/types'
 import { Seg, Setting, Sheet, Switch } from './ui'
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
-export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: string; existing: Card[]; onClose: () => void; onDone: (n: number) => void }) {
+interface Props {
+  /** Left out: the cards go into a new deck, named in the sheet. */
+  deckId?: string
+  existing?: Card[]
+  onClose: () => void
+  onDone: (n: number, deckId: string) => void
+}
+
+const NONE: Card[] = []
+
+export function ImportSheet({ deckId, existing = NONE, onClose, onDone }: Props) {
+  const [title, setTitle] = useState('')
   const hasCards = existing.some((c) => htmlToText(c.front) || htmlToText(c.back))
   const [skipDupes, setSkipDupes] = useState(true)
   const [text, setText] = useState('')
@@ -41,12 +52,14 @@ export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: str
     const rows = replace ? parsed.filter((p, i) => !skipDupes || parsed.findIndex((q) => norm(q.front) === norm(p.front)) === i) : toImport
     if (replace && !confirm(`Replace all cards in this deck with ${rows.length} imported cards? Progress on the old cards is lost.`)) return
     setBusy(true)
-    await importCards(deckId, rows, replace)
-    onDone(rows.length)
+    const into = deckId ?? (await createDeck(title.trim() || undefined)).id
+    await importCards(into, rows, replace)
+    onDone(rows.length, into)
   }
 
   return (
-    <Sheet title="Import cards" onClose={onClose}>
+    <Sheet title={deckId ? 'Import cards' : 'Paste a new deck'} onClose={onClose}>
+      {!deckId && <input className="input" style={{ marginBottom: 12 }} placeholder="Deck title" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Deck title" />}
       <p className="small muted" style={{ marginTop: 0 }}>
         Paste rows of <b>term</b> then <b>definition</b>. A row with <code>{'{{...}}'}</code> becomes a fill-in-the-blank card.
       </p>
@@ -94,7 +107,7 @@ export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: str
       />
       <div className="small muted" style={{ margin: '10px 0 6px' }}>
         {parsed.length} cards{clozes ? ` (${clozes} fill in the blank)` : ''}
-        {dupes.size > 0 && <span style={{ color: 'var(--st-learning)' }}> · {dupes.size} already in this deck or repeated</span>}
+        {dupes.size > 0 && <span style={{ color: 'var(--st-learning)' }}> · {dupes.size} {deckId ? 'already in this deck or repeated' : 'repeated'}</span>}
       </div>
       {dupes.size > 0 && (
         <Setting title="Skip duplicates" desc="Matched by term, ignoring case and spacing">
@@ -119,7 +132,7 @@ export function ImportSheet({ deckId, existing, onClose, onDone }: { deckId: str
       )}
       <div className="row" style={{ marginTop: 14 }}>
         <button className="btn btn-primary grow" disabled={!toImport.length || busy} onClick={() => run(false)}>
-          {hasCards ? `Add ${toImport.length} to bottom` : `Import ${toImport.length} cards`}
+          {!deckId ? `Create deck with ${toImport.length} cards` : hasCards ? `Add ${toImport.length} to bottom` : `Import ${toImport.length} cards`}
         </button>
         {hasCards && (
           <button className="btn btn-danger" disabled={!parsed.length || busy} onClick={() => run(true)}>

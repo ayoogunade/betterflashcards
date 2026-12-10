@@ -1,31 +1,38 @@
-import { Brain, CalendarClock, ChevronDown, ChevronRight, CopyPlus, Folder, FolderPlus, Layers, Merge, Plus, Search, Settings as SettingsIcon, X } from 'lucide-react'
+import { Brain, CalendarClock, ChevronDown, ChevronRight, ClipboardPaste, CopyPlus, Folder, FolderPlus, Layers, Merge, MoreHorizontal, Plus, Search, Settings as SettingsIcon, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { NO_FOLDER, useDeckDrag } from '../components/DeckDrag'
 import { DeckMenu } from '../components/DeckMenu'
 import { DeckRow } from '../components/DeckRow'
+import { ImportSheet } from '../components/ImportSheet'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { SyncBadge } from '../components/SyncBadge'
 import { Empty, ICON, Sheet, useToast } from '../components/ui'
-import { addCard, alive, copyIntoNewDeck, createDeck, createFolder, deleteFolder, htmlToText, updateDeck } from '../lib/db'
-import { useDecks, useFolders, useKeys } from '../lib/hooks'
-import { getPrefs } from '../lib/prefs'
-import { dueCounts } from '../lib/srs'
-import type { Card, Deck } from '../lib/types'
+import { addCard, alive, copyIntoNewDeck, createDeck, createFolder, deleteFolder, htmlToText, renameFolder, updateDeck } from '../lib/db'
+import { useDecks, useFolders, useKeepScroll, useKeys } from '../lib/hooks'
+import { getPrefs, setPrefs, usePrefs } from '../lib/prefs'
+import type { Card, Deck, Folder as FolderRow } from '../lib/types'
+
+/** Kept while the app is open, so going back from a search result returns to the results. */
+let lastQuery = ''
 
 export function Home() {
   const data = useDecks()
   const folders = useFolders() ?? []
   const nav = useNavigate()
   const toast = useToast()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(lastQuery)
+  lastQuery = q
   const [menuDeck, setMenuDeck] = useState<Deck | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
-  const [folderSheet, setFolderSheet] = useState(false)
+  const { collapsed } = usePrefs()
+  /** New folder, or rename / delete an existing one. */
+  const [folderSheet, setFolderSheet] = useState<'new' | FolderRow | null>(null)
+  const [pasting, setPasting] = useState(false)
   const [folderName, setFolderName] = useState('')
   const [editing, setEditing] = useState<{ card: Card; fresh?: boolean } | null>(null)
+  useKeepScroll('/', !!data)
   const searchRef = useRef<HTMLInputElement>(null)
   const drag = useDeckDrag((deck, folderId) => {
     const from = deck.folder_id ?? null
@@ -69,18 +76,24 @@ export function Home() {
   }
 
   useKeys((e) => {
-    if (menuDeck || folderSheet || editing) return
+    if (menuDeck || folderSheet || editing || pasting) return
     if (e.key === '/') {
       e.preventDefault()
       searchRef.current?.focus()
     } else if (e.key.toLowerCase() === 'n') void newDeck()
-    else if (e.key.toLowerCase() === 'a') void quickAdd()
+    else if (e.key.toLowerCase() === 'p') {
+      e.preventDefault() // or the P lands in the sheet's text box
+      setPasting(true)
+    } else if (e.key.toLowerCase() === 'a') void quickAdd()
   })
 
   if (!data) return null
 
-  const t = Date.now()
-  const dueOf = (d: Deck) => dueCounts(data.byDeck.get(d.id) ?? [], d.settings.newPerDay, t).dueNow
+  const dueOf = (d: Deck) => data.due(d).dueNow
+  const openFolder = (f: 'new' | FolderRow) => {
+    setFolderName(f === 'new' ? '' : f.name)
+    setFolderSheet(f)
+  }
   const row = (d: Deck) => (
     <DeckRow
       key={d.id}
@@ -131,7 +144,7 @@ export function Home() {
                 <Merge size={ICON} />
               </button>
             )}
-            <button className="icon-btn" aria-label="New folder" title="New folder" onClick={() => setFolderSheet(true)}>
+            <button className="icon-btn" aria-label="New folder" title="New folder" onClick={() => openFolder('new')}>
               <FolderPlus size={ICON} />
             </button>
             <SyncBadge />
@@ -152,9 +165,16 @@ export function Home() {
       </div>
 
       {decks.length > 0 && (
-        <div className="search">
-          <Search size={18} />
-          <input ref={searchRef} className="input" type="search" placeholder="Search decks and cards" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <div className="row">
+          <div className="search grow">
+            <Search size={18} />
+            <input ref={searchRef} className="input" type="search" placeholder="Search decks and cards" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+          </div>
+          {!selecting && (
+            <button className="btn" onClick={() => setPasting(true)} title="Paste cards into a new deck (P)" aria-label="Paste a new deck">
+              <ClipboardPaste size={18} /> Paste deck
+            </button>
+          )}
         </div>
       )}
 
@@ -185,10 +205,13 @@ export function Home() {
         </>
       ) : decks.length === 0 ? (
         <Empty icon={<Layers size={40} />} title="No decks yet">
-          <p>Make a deck from scratch, or paste in cards with Import in the editor.</p>
+          <p>Make a deck from scratch, or paste in a whole deck as text.</p>
           <div className="row wrap" style={{ justifyContent: 'center', marginTop: 16 }}>
             <button className="btn btn-primary" onClick={newDeck}>
               <Plus size={18} /> New deck
+            </button>
+            <button className="btn" onClick={() => setPasting(true)}>
+              <ClipboardPaste size={18} /> Paste deck
             </button>
           </div>
         </Empty>
@@ -236,7 +259,7 @@ export function Home() {
                   <button
                     className="section-title btn-ghost"
                     style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
-                    onClick={() => setCollapsed((c) => ({ ...c, [f.id]: open }))}
+                    onClick={() => setPrefs({ collapsed: { ...collapsed, [f.id]: open } })}
                     aria-expanded={open}
                   >
                     {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
@@ -253,9 +276,9 @@ export function Home() {
                       </Link>
                     </>
                   )}
-                  {inFolder.length === 0 && (
-                    <button className="btn btn-ghost small" onClick={() => deleteFolder(f.id)}>
-                      Delete folder
+                  {!selecting && (
+                    <button className="icon-btn sm" aria-label={`Rename or delete ${f.name}`} title="Rename or delete" onClick={() => openFolder(f)}>
+                      <MoreHorizontal size={18} />
                     </button>
                   )}
                 </div>
@@ -280,23 +303,37 @@ export function Home() {
         />
       )}
       {folderSheet && (
-        <Sheet title="New folder" onClose={() => setFolderSheet(false)}>
+        <Sheet title={folderSheet === 'new' ? 'New folder' : 'Edit folder'} onClose={() => setFolderSheet(null)}>
           <form
             onSubmit={async (e) => {
               e.preventDefault()
               if (!folderName.trim()) return
-              await createFolder(folderName.trim())
-              setFolderName('')
-              setFolderSheet(false)
+              if (folderSheet === 'new') await createFolder(folderName.trim())
+              else await renameFolder(folderSheet.id, folderName.trim())
+              setFolderSheet(null)
             }}
           >
-            <input className="input" autoFocus placeholder="e.g. Fall 2026" value={folderName} onChange={(e) => setFolderName(e.target.value)} />
+            <input className="input" autoFocus aria-label="Folder name" placeholder="e.g. Fall 2026" value={folderName} onChange={(e) => setFolderName(e.target.value)} />
             <button className="btn btn-primary btn-block" style={{ marginTop: 12 }} type="submit">
-              Create folder
+              {folderSheet === 'new' ? 'Create folder' : 'Save name'}
             </button>
           </form>
+          {folderSheet !== 'new' && (
+            <button
+              className="btn btn-danger btn-block"
+              style={{ marginTop: 10 }}
+              onClick={async () => {
+                const undo = await deleteFolder(folderSheet.id)
+                setFolderSheet(null)
+                toast.show({ msg: 'Folder deleted, its decks are kept', action: { label: 'Undo', run: () => void undo() } })
+              }}
+            >
+              <Trash2 size={18} /> Delete folder, keep its decks
+            </button>
+          )}
         </Sheet>
       )}
+      {pasting && <ImportSheet onClose={() => setPasting(false)} onDone={(_n, deckId) => nav(`/deck/${deckId}`)} />}
       {editing && <EditCardSheet card={editing.card} fresh={editing.fresh} pickDeck={editing.fresh} onClose={() => setEditing(null)} />}
       {drag.ghost}
       {toast.node}

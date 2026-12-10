@@ -82,6 +82,8 @@ export interface Card extends SyncFields {
   starred: boolean
   /** Left out of every study mode until unsuspended. */
   suspended?: boolean
+  /** Left out of every study mode until this time ("Skip until tomorrow"). */
+  skip_until?: ISODate | null
   created_at: ISODate
 }
 

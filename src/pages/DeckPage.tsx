@@ -5,9 +5,9 @@ import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { DeckMenu } from '../components/DeckMenu'
 import { Heatmap, useActivity } from '../components/Heatmap'
 import { Empty, ICON, MasteryBar, StatGrid, StatusBadge, useToast } from '../components/ui'
-import { addCard, isBlankCard, updateCard } from '../lib/db'
-import { studyStates, useDeck, useKeys } from '../lib/hooks'
-import { LEECH_AT, isLeech, masteryPercent } from '../lib/learn'
+import { addCard, isBlankCard, isSkipped, updateCard } from '../lib/db'
+import { studyStates, useDeck, useKeepScroll, useKeys } from '../lib/hooks'
+import { LEECH_AT, isLeech, masteryPercent, matchesFilter, type CardFilter } from '../lib/learn'
 import { dueCounts, examCutoff } from '../lib/srs'
 import { highlightClozeSource, renderMath } from '../lib/render'
 import type { Card, Status } from '../lib/types'
@@ -20,7 +20,8 @@ export function DeckPage() {
   const toast = useToast()
   const [menu, setMenu] = useState(false)
   const [editing, setEditing] = useState<{ card: Card; fresh?: boolean } | null>(null)
-  const [filter, setFilter] = useState<Status | 'starred' | 'leech' | 'suspended' | null>(null)
+  const [filter, setFilter] = useState<CardFilter | 'suspended' | null>(null)
+  useKeepScroll(`/deck/${id}`, !!data)
 
   /** Quick add: a blank card in a sheet, without opening the full editor. Left blank, it's removed on close. */
   const quickAdd = async () => {
@@ -58,17 +59,12 @@ export function DeckPage() {
   const statesByCard = new Map<string, Status[]>()
   for (const s of states) statesByCard.set(s.card_id, [...(statesByCard.get(s.card_id) ?? []), s.status])
   const leeches = new Set(states.filter(isLeech).map((s) => s.card_id))
-  const shown = cards.filter((c) =>
-    !filter
-      ? true
-      : filter === 'starred'
-        ? c.starred
-        : filter === 'leech'
-          ? leeches.has(c.id)
-          : filter === 'suspended'
-            ? c.suspended
-            : (statesByCard.get(c.id) ?? []).includes(filter),
-  )
+  const cardById = new Map(cards.map((c) => [c.id, c]))
+  const matching = (list: typeof states) => new Set(filter && filter !== 'suspended' ? list.filter((s) => matchesFilter(filter, s, cardById.get(s.card_id))).map((s) => s.card_id) : [])
+  const matched = matching(states)
+  const shown = cards.filter((c) => !filter || (filter === 'suspended' ? c.suspended : matched.has(c.id)))
+  /** Cards Learn would run on from this filter: the ones shown, minus suspended and skipped. */
+  const learnable = matching(studyStates(data, false)).size
 
   return (
     <div className="page wide">
@@ -200,6 +196,11 @@ export function DeckPage() {
                 <Plus size={18} />
               </button>
             </div>
+            {filter && learnable > 0 && (
+              <Link className="btn btn-primary btn-block" style={{ marginBottom: 10 }} to={`/deck/${deck.id}/learn?only=${filter}`}>
+                <Brain size={18} /> Learn {learnable === 1 ? 'this card' : `these ${learnable} cards`}
+              </Link>
+            )}
             <div className="list">
               {shown.map((c) => (
                 <div className="list-item" key={c.id} style={{ alignItems: 'flex-start' }}>
@@ -227,8 +228,14 @@ export function DeckPage() {
                       ))}
                       {leeches.has(c.id) && <span className="badge badge-leech">Leech</span>}
                       {c.suspended && <span className="badge">Suspended</span>}
+                      {isSkipped(c) && <span className="badge">Skipped today</span>}
                     </div>
                   </button>
+                  {isSkipped(c) && !c.suspended && (
+                    <button className="icon-btn sm" aria-label="Study this card today" title="Skipped until tomorrow: study it today" onClick={() => updateCard(c.id, { skip_until: null })}>
+                      <Play size={18} />
+                    </button>
+                  )}
                   {(c.suspended || leeches.has(c.id)) && (
                     <button
                       className="icon-btn sm"

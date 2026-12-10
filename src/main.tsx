@@ -1,5 +1,5 @@
 import 'katex/dist/katex.min.css'
-import { StrictMode, Suspense, lazy, useEffect } from 'react'
+import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
@@ -46,6 +46,15 @@ function UpdateOnNavigate() {
   useEffect(applyUpdateIfIdle, [pathname])
   return null
 }
+/** Every page opens at its top; the library and deck pages then return to where you were (useKeepScroll). */
+history.scrollRestoration = 'manual'
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0) // returns a promise in newer browsers, so don't return it as a cleanup
+  }, [pathname])
+  return null
+}
 void requestPersistence()
 void purgeTrash()
 startSync()
@@ -75,6 +84,7 @@ createRoot(document.getElementById('root')!).render(
       </Routes>
       <Shortcuts />
       <UpdateOnNavigate />
+      <ScrollToTop />
     </BrowserRouter>
   </StrictMode>,
 )

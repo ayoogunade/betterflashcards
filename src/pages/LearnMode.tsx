@@ -1,25 +1,30 @@
 import { Check, PartyPopper, RotateCcw, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { StudyCard } from '../components/StudyCard'
-import { StudyOptions, StudyShell } from '../components/StudyShell'
+import { StudyOptions, StudyShell, emptyReason, useStudyActions } from '../components/StudyShell'
 import { TypeAnswer } from '../components/TypeAnswer'
 import { Empty, MasteryBar, StatGrid, StatusBadge } from '../components/ui'
 import { db, hardDelete, logReview, now, resetProgress } from '../lib/db'
 import { backHref, isFlipKey, studyStates, useAddedCards, useDeck, useGoneCards, useKeys } from '../lib/hooks'
 import {
+  FILTER_LABEL,
   answerRound,
   applyRating,
   currentKey,
   dropFromRound,
   isRoundDone,
   masteryPercent,
+  matchesFilter,
   pickRound,
+  restoreRound,
   roundScore,
   startRound,
+  type CardFilter,
   type RoundState,
 } from '../lib/learn'
+import { loadRound, saveRound } from '../lib/prefs'
 import { buildItem, speak, type StudyItem } from '../lib/render'
 import type { Card, CardState } from '../lib/types'
 
@@ -34,6 +39,13 @@ interface UndoStep {
 export function LearnMode() {
   const { id } = useParams()
   const data = useDeck(id)
+  const [params] = useSearchParams()
+  /** Set when started from a filter on the deck page: only those cards, even as their status changes. */
+  const onlyParam = params.get('only')
+  const only = onlyParam && onlyParam in FILTER_LABEL ? (onlyParam as CardFilter) : null
+  const saveKey = `${id}${only ? `:${only}` : ''}`
+  const [saved] = useState(() => loadRound(saveKey))
+  const pool = useRef<Set<string> | null>(null)
   const nav = useNavigate()
   const [round, setRound] = useState<RoundState | null>(null)
   const [roundNo, setRoundNo] = useState(0)
@@ -46,16 +58,26 @@ export function LearnMode() {
   const busy = useRef(false)
 
   const settings = data?.deck.settings
-  const eligible = useMemo(() => studyStates(data, settings?.starredOnly), [data, settings?.starredOnly])
+  const eligible = useMemo(() => {
+    const all = studyStates(data, !only && settings?.starredOnly)
+    if (!only || !data) return all
+    if (!pool.current) {
+      const cards = new Map(data.cards.map((c) => [c.id, c]))
+      pool.current = new Set(saved?.pool ?? all.filter((s) => matchesFilter(only, s, cards.get(s.card_id))).map((s) => s.key))
+    }
+    return all.filter((s) => pool.current!.has(s.key))
+  }, [data, settings?.starredOnly, only, saved])
   // Cards added while editing come up right after the current one.
-  const addCards = useAddedCards(data, (keys) =>
-    setRound((r) => (r && !isRoundDone(r) ? { ...r, queue: [...r.queue.slice(0, r.pos + 1), ...keys, ...r.queue.slice(r.pos + 1)] } : r)),
-  )
+  const addCards = useAddedCards(data, (keys) => {
+    keys.forEach((k) => pool.current?.add(k))
+    setRound((r) => (r && !isRoundDone(r) ? { ...r, queue: [...r.queue.slice(0, r.pos + 1), ...keys, ...r.queue.slice(r.pos + 1)] } : r))
+  })
 
-  // Deleted cards leave the round; undo would bring back the old round, so it's cleared.
+  // Deleted, suspended and skipped cards leave the round; undo would bring back the old round, so it's cleared.
   useGoneCards(data, (gone) => {
     if (!round) return
     const next = dropFromRound(round, gone)
+    if (gone.has(currentKey(round) ?? '')) setFlipped(false)
     setUndo([])
     if (!next.queue.length) return begin()
     setRound(next)
@@ -79,18 +101,22 @@ export function LearnMode() {
     [stateByKey, cardById, settings, roundNo],
   )
 
+  // Picking a filter whose cards are all mastered is asking to review them, so the first round always runs.
+  const firstRound = useRef(true)
   const begin = useCallback(
     (onlyKeys?: string[]) => {
       if (!data || !settings) return
       if (eligible.length === 0) return setPhase('empty')
       const allMastered = eligible.every((s) => s.status === 'mastered')
-      if (!onlyKeys && allMastered && !settings.reviewMastered) return setPhase('complete')
+      const picked = !!only && firstRound.current
+      if (!onlyKeys && allMastered && !settings.reviewMastered && !picked) return setPhase('complete')
       const keys =
         onlyKeys ??
         pickRound(
           eligible.map((s) => ({ key: s.key, status: s.status, order: (orderOf.get(s.card_id) ?? 0) * 100 + s.sub_index })),
-          { size: settings.roundSize, shuffle: settings.shuffle, reviewMastered: settings.reviewMastered || allMastered },
+          { size: settings.roundSize, shuffle: settings.shuffle || (picked && allMastered), reviewMastered: settings.reviewMastered || allMastered },
         )
+      firstRound.current = false
       setRound(startRound(keys))
       setRoundNo((n) => n + 1)
       setUndo([])
@@ -98,20 +124,37 @@ export function LearnMode() {
       setPhase('card')
       shownAt.current = Date.now()
     },
-    [data, settings, eligible, orderOf],
+    [data, settings, eligible, orderOf, only],
   )
 
-  // Start the first round once the deck has loaded, and again after a progress reset
+  // Start (or pick up) the first round once the deck has loaded, and start again after a progress reset
   // (pendingRestart waits for the reset to show up in the live data).
   const started = useRef(false)
   const pendingRestart = useRef(false)
   useEffect(() => {
     if (data && (!started.current || pendingRestart.current)) {
+      const resumed = !started.current && saved ? restoreRound(saved.round, new Set(eligible.map((s) => s.key))) : null
       started.current = true
       pendingRestart.current = false
-      begin()
+      if (resumed && saved) {
+        firstRound.current = false
+        setRound(resumed)
+        setRoundNo(saved.roundNo)
+      } else begin()
     }
-  }, [data, begin])
+  }, [data, begin, eligible, saved])
+
+  // Cards came back (e.g. undoing a skip of the last one): leave the empty screen.
+  useEffect(() => {
+    if (phase === 'empty' && eligible.length) begin()
+  }, [phase, eligible, begin])
+
+  // Keep an unfinished round on this device, so closing the app doesn't lose it.
+  useEffect(() => {
+    if (!round) return
+    const unfinished = phase === 'card' && round.pos > 0 && !isRoundDone(round)
+    saveRound(saveKey, unfinished ? { round, roundNo, pool: pool.current ? [...pool.current] : undefined, at: Date.now() } : null)
+  }, [round, roundNo, phase, saveKey])
 
   // Changed options (round size, direction, starred only...) start a fresh round, unless on the summary.
   const settingsKey = JSON.stringify(settings ?? null)
@@ -183,6 +226,13 @@ export function LearnMode() {
     setFlipped(true)
   }
 
+  const actions = useStudyActions({
+    card: phase === 'card' ? item?.card : undefined,
+    keys: !editing && !options,
+    onUndo: undo.length ? undoLast : undefined,
+    onRestore: addCards,
+  })
+
   useKeys((e) => {
     if (editing || options) return
     if (e.key === 'Escape') return nav(backHref(id))
@@ -197,8 +247,8 @@ export function LearnMode() {
     if (isFlipKey(e)) {
       e.preventDefault()
       flip()
-    } else if (e.key === '1') void rate(true)
-    else if (e.key === '2') void rate(false)
+    } else if (e.key === '1') void rate(false)
+    else if (e.key === '2') void rate(true)
     // Arrows answer like a swipe: no need to flip first.
     else if (e.key === 'ArrowRight') void rate(true, true)
     else if (e.key === 'ArrowLeft') void rate(false, true)
@@ -214,7 +264,7 @@ export function LearnMode() {
   const allStatuses = eligible.map((s) => s.status)
 
   return (
-    <StudyShell deck={deck} progress={phase === 'card' ? progress : phase === 'summary' ? 1 : null} onOptions={() => setOptions(true)}>
+    <StudyShell deck={deck} note={only ? FILTER_LABEL[only] : undefined} progress={phase === 'card' ? progress : phase === 'summary' ? 1 : null} onOptions={() => setOptions(true)}>
       {phase === 'card' && item && (
         <>
           <StudyCard
@@ -231,11 +281,11 @@ export function LearnMode() {
           {flipped ? (
             <div className="grade">
               <button onClick={() => rate(false)}>
-                <span className="key">2</span>
+                <span className="key">1</span>
                 <span className="miss">Didn't get it</span>
               </button>
               <button onClick={() => rate(true)}>
-                <span className="key">1</span>
+                <span className="key">2</span>
                 <span className="got">Got it</span>
               </button>
             </div>
@@ -244,14 +294,8 @@ export function LearnMode() {
               <button onClick={flip}>Flip</button>
             </div>
           )}
-          <div className="row" style={{ justifyContent: 'center', marginTop: 6 }}>
-            {undo.length > 0 && (
-              <button className="btn btn-ghost small" onClick={undoLast} aria-label="Undo last answer">
-                <Undo2 size={16} /> Undo
-              </button>
-            )}
-          </div>
-          <div className="kbd-hint">Space / Enter / ↑↓ flip · → or 1 got it · ← or 2 didn't get it · Z undo</div>
+          {actions.row}
+          <div className="kbd-hint">Space / Enter / ↑↓ flip · ← or 1 didn't get it · → or 2 got it · Z undo</div>
         </>
       )}
 
@@ -286,18 +330,25 @@ export function LearnMode() {
       )}
 
       {phase === 'complete' && (
-        <Empty icon={<PartyPopper size={44} />} title="Set mastered">
-          <p>Every card is mastered. Restart from scratch, or review the mastered cards anyway.</p>
+        <Empty icon={<PartyPopper size={44} />} title={only ? 'All mastered' : 'Set mastered'}>
+          <p>{only ? 'Every card you picked is mastered.' : 'Every card is mastered. Restart from scratch, or review the mastered cards anyway.'}</p>
           <div className="row wrap" style={{ justifyContent: 'center', gap: 10, marginTop: 12 }}>
-            <button
-              className="btn btn-primary"
-              onClick={async () => {
-                pendingRestart.current = true
-                await resetProgress(deck.id)
-              }}
-            >
-              <RotateCcw size={18} /> Restart
-            </button>
+            {/* Restart resets the whole deck, so a filtered session only offers Done. */}
+            {only ? (
+              <button className="btn btn-primary" onClick={() => nav(backHref(id))}>
+                Done
+              </button>
+            ) : (
+              <button
+                className="btn btn-primary"
+                onClick={async () => {
+                  pendingRestart.current = true
+                  await resetProgress(deck.id)
+                }}
+              >
+                <RotateCcw size={18} /> Restart
+              </button>
+            )}
             <button
               className="btn"
               onClick={() =>
@@ -316,20 +367,21 @@ export function LearnMode() {
       )}
 
       {phase === 'empty' && (
-        <Empty icon={<X size={40} />} title={settings?.starredOnly ? 'No starred cards' : 'No cards to study'}>
-          {settings?.starredOnly ? <p>Turn off "Starred cards only" in Options.</p> : <p>Add some cards first.</p>}
+        <Empty icon={<X size={40} />} title={!only && settings?.starredOnly ? 'No starred cards' : 'No cards to study'}>
+          <p>{!only && settings?.starredOnly ? 'Turn off "Starred cards only" in Options.' : only ? `Nothing left under ${FILTER_LABEL[only]}.` : emptyReason(data)}</p>
         </Empty>
       )}
 
       {options && (
         <StudyOptions
           deck={deck}
-          show={['direction', 'roundSize', 'correctToMaster', 'typeAnswer', 'starredOnly', 'shuffle', 'reviewMastered', 'autoplayTts']}
+          show={['direction', 'roundSize', 'correctToMaster', 'typeAnswer', ...(only ? [] : (['starredOnly'] as const)), 'shuffle', 'reviewMastered', 'autoplayTts']}
           onClose={() => setOptions(false)}
           onReset={() => (pendingRestart.current = true)}
         />
       )}
       {editing && <EditCardSheet card={editing} onClose={() => setEditing(null)} onAdded={addCards} />}
+      {actions.toast}
     </StudyShell>
   )
 }

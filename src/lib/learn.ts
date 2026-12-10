@@ -1,7 +1,7 @@
 // Learn mode engine: rounds of cards, a retry queue for misses, and a status ladder.
 // Pure functions only, so the rules are unit-tested without the UI or database.
 
-import type { Status } from './types'
+import type { Card, CardState, Status } from './types'
 
 export interface LadderState {
   status: Status
@@ -73,6 +73,21 @@ export function startRound(keys: string[]): RoundState {
   return { queue: keys.slice(), pos: 0, firstTry: {}, missed: [] }
 }
 
+/** A round left part-way, kept on this device so Learn can pick it up again. */
+export interface SavedRound {
+  round: RoundState
+  roundNo: number
+  /** Every study key in a filtered session, so later rounds stay on the same cards. */
+  pool?: string[]
+  at: number
+}
+
+/** The saved round without cards that can no longer be studied, or null if nothing is left to answer. */
+export function restoreRound(round: RoundState, studyable: Set<string>): RoundState | null {
+  const next = dropFromRound(round, new Set(round.queue.filter((k) => !studyable.has(k))))
+  return isRoundDone(next) ? null : next
+}
+
 export function currentKey(round: RoundState): string | undefined {
   return round.queue[round.pos]
 }
@@ -130,9 +145,20 @@ export function statusCounts(statuses: Status[]): Record<Status, number> {
 export const LEECH_AT = 6
 export const isLeech = (s: { lapses: number; srs?: { lapses: number } | null }) => s.lapses + (s.srs?.lapses ?? 0) >= LEECH_AT
 
+/** Card filters on the deck page that Learn can also run on (`/learn?only=leech`). */
+export type CardFilter = Status | 'starred' | 'leech'
+
+export function matchesFilter(filter: CardFilter, state: CardState, card: Pick<Card, 'starred'> | undefined): boolean {
+  if (filter === 'starred') return !!card?.starred
+  if (filter === 'leech') return isLeech(state)
+  return state.status === filter
+}
+
 export const STATUS_LABEL: Record<Status, string> = {
   new: 'New',
   learning: 'Still learning',
   almost: 'Almost done',
   mastered: 'Mastered',
 }
+
+export const FILTER_LABEL: Record<CardFilter, string> = { ...STATUS_LABEL, starred: 'Starred', leech: 'Leeches' }

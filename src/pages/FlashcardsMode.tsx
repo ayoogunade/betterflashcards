@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { StudyCard } from '../components/StudyCard'
-import { StudyOptions, StudyShell } from '../components/StudyShell'
+import { StudyOptions, StudyShell, emptyReason, useStudyActions } from '../components/StudyShell'
 import { Empty } from '../components/ui'
 import { db, hardDelete, logReview, now } from '../lib/db'
 import { backHref, isFlipKey, studyStates, useAddedCards, useDeck, useGoneCards, useKeys } from '../lib/hooks'
@@ -38,12 +38,13 @@ export function FlashcardsMode() {
     }),
   )
 
-  // Deleted cards drop out; undo steps hold positions in the old order, so they go too.
+  // Deleted, suspended and skipped cards drop out; undo steps hold positions in the old order, so they go too.
   useGoneCards(data, (gone) => {
     if (!order) return
     const next = dropKeys(order, pos, gone)
     setOrder(next.queue)
     setPos(next.pos)
+    if (gone.has(order[pos])) setFlipped(false)
     setUndo([])
   })
 
@@ -118,7 +119,7 @@ export function FlashcardsMode() {
 
   const go = (d: number) => {
     if (!order) return
-    setPos((p) => Math.max(0, Math.min(order.length - 1, p + d)))
+    setPos((p) => Math.max(0, Math.min(order.length, p + d)))
     setFlipped(false)
   }
 
@@ -135,14 +136,22 @@ export function FlashcardsMode() {
     setUndo([])
   }
 
+  const actions = useStudyActions({
+    card: item?.card,
+    keys: !editing && !options,
+    onUndo: undo.length ? undoLast : undefined,
+    onRestore: addCards,
+  })
+
   useKeys((e) => {
     if (editing || options) return
     if (e.key === 'Escape') return nav(backHref(id))
+    if (order && pos >= order.length && isFlipKey(e)) return // End screen: let Enter press its button.
     if (isFlipKey(e)) {
       e.preventDefault()
       flip()
-    } else if (settings?.sortPiles && ((flipped && e.key === '1') || e.key === 'ArrowRight')) void sortCard(true)
-    else if (settings?.sortPiles && ((flipped && e.key === '2') || e.key === 'ArrowLeft')) void sortCard(false)
+    } else if (settings?.sortPiles && ((flipped && e.key === '2') || e.key === 'ArrowRight')) void sortCard(true)
+    else if (settings?.sortPiles && ((flipped && e.key === '1') || e.key === 'ArrowLeft')) void sortCard(false)
     else if (!settings?.sortPiles && e.key === 'ArrowRight') go(1)
     else if (!settings?.sortPiles && e.key === 'ArrowLeft') go(-1)
     else if (e.key.toLowerCase() === 'z') void undoLast()
@@ -158,6 +167,13 @@ export function FlashcardsMode() {
 
   return (
     <StudyShell deck={deck} progress={order.length ? pos / order.length : 1} onOptions={() => setOptions(true)}>
+      {!sorting && !finished && (
+        <div className="pile-counts" style={{ justifyContent: 'center' }}>
+          <span className="muted small">
+            {pos + 1}/{order.length}
+          </span>
+        </div>
+      )}
       {sorting && (
         <div className="pile-counts">
           <span style={{ color: 'var(--st-learning)' }}>
@@ -173,7 +189,9 @@ export function FlashcardsMode() {
       )}
 
       {eligible.length === 0 ? (
-        <Empty icon={<X size={40} />} title={settings?.starredOnly ? 'No starred cards' : 'No cards to study'} />
+        <Empty icon={<X size={40} />} title={settings?.starredOnly ? 'No starred cards' : 'No cards to study'}>
+          <p>{settings?.starredOnly ? 'Turn off "Starred cards only" in Options.' : emptyReason(data)}</p>
+        </Empty>
       ) : finished || !item ? (
         <Empty icon={<RotateCcw size={40} />} title={sorting ? 'All cards sorted' : 'End of deck'}>
           {sorting && (
@@ -189,6 +207,9 @@ export function FlashcardsMode() {
             )}
             <button className="btn" onClick={() => (sorting ? clearPiles('all') : build())}>
               <RotateCcw size={18} /> Restart
+            </button>
+            <button className={`btn ${sorting && dontKnow > 0 ? '' : 'btn-primary'}`} onClick={() => nav(backHref(id))} autoFocus={!(sorting && dontKnow > 0)}>
+              Done
             </button>
             {undo.length > 0 && (
               <button className="btn btn-ghost" onClick={undoLast}>
@@ -212,11 +233,11 @@ export function FlashcardsMode() {
             flipped ? (
               <div className="grade">
                 <button onClick={() => sortCard(false)}>
-                  <span className="key">2</span>
+                  <span className="key">1</span>
                   <span className="miss">Don't know</span>
                 </button>
                 <button onClick={() => sortCard(true)}>
-                  <span className="key">1</span>
+                  <span className="key">2</span>
                   <span className="got">Know</span>
                 </button>
               </div>
@@ -230,19 +251,13 @@ export function FlashcardsMode() {
               <button onClick={() => go(-1)} disabled={pos === 0} aria-label="Previous card">
                 <ChevronLeft size={22} />
               </button>
-              <button onClick={() => go(1)} disabled={pos >= order.length - 1} aria-label="Next card">
+              <button onClick={() => go(1)} aria-label={pos >= order.length - 1 ? 'Finish' : 'Next card'}>
                 <ChevronRight size={22} />
               </button>
             </div>
           )}
-          <div className="row" style={{ justifyContent: 'center', marginTop: 6 }}>
-            {undo.length > 0 && (
-              <button className="btn btn-ghost small" onClick={undoLast}>
-                <Undo2 size={16} /> Undo
-              </button>
-            )}
-          </div>
-          <div className="kbd-hint">{sorting ? 'Space / Enter / ↑↓ flip · → know · ← don\'t know · Z undo' : 'Space / Enter / ↑↓ flip · ←→ move'}</div>
+          {actions.row}
+          <div className="kbd-hint">{sorting ? 'Space / Enter / ↑↓ flip · ← or 1 don\'t know · → or 2 know · Z undo' : 'Space / Enter / ↑↓ flip · ←→ move'}</div>
         </>
       )}
 
@@ -255,6 +270,7 @@ export function FlashcardsMode() {
         />
       )}
       {editing && <EditCardSheet card={editing} onClose={() => setEditing(null)} onAdded={addCards} />}
+      {actions.toast}
     </StudyShell>
   )
 }

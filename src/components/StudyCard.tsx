@@ -1,8 +1,8 @@
-import { Lightbulb, Pencil, Star, Volume2 } from 'lucide-react'
+import { Lightbulb, Pencil, Star, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { updateCard } from '../lib/db'
 import { useKeys } from '../lib/hooks'
-import { autoHint, isLong, speak, type StudyItem } from '../lib/render'
+import { autoHint, isLong, stopSpeaking, toggleSpeak, useSpeaking, type StudyItem } from '../lib/render'
 
 interface Props {
   item: StudyItem
@@ -49,6 +49,7 @@ function overText(x: number, y: number): boolean {
 /** Flip card shared by every study mode: tap/Space flips, swipe grades (with or without flipping first). */
 export function StudyCard({ item, flipped, onFlip, onSwipe, onEdit, badge, swipeLabels, keys = true }: Props) {
   const [hint, setHint] = useState(false)
+  const speaking = useSpeaking()
   const [dx, setDx] = useState(0)
   const [noAnim, setNoAnim] = useState(true)
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean; onText: boolean; mouse: boolean } | null>(null)
@@ -62,11 +63,14 @@ export function StudyCard({ item, flipped, onFlip, onSwipe, onEdit, badge, swipe
     return () => cancelAnimationFrame(t)
   }, [item.key])
 
+  // Go quiet when the card changes or the study screen closes.
+  useEffect(() => stopSpeaking, [item.key])
+
   useKeys((e) => {
     if (!keys) return
     const k = e.key.toLowerCase()
     if (k === 'h' && !flipped) setHint((h) => !h)
-    else if (k === 'r') speak(flipped ? item.answerText : item.promptText)
+    else if (k === 'r') toggleSpeak(flipped ? item.answerText : item.promptText)
     else if (k === 'e') onEdit()
     else if (e.key === '*') void updateCard(item.card.id, { starred: !item.card.starred })
   })
@@ -109,8 +113,8 @@ export function StudyCard({ item, flipped, onFlip, onSwipe, onEdit, badge, swipe
       <button className="icon-btn sm" aria-label="Show hint" title="Hint" onClick={() => setHint((h) => !h)}>
         <Lightbulb size={18} />
       </button>
-      <button className="icon-btn sm" aria-label="Read aloud" onClick={() => speak(flipped ? item.answerText : item.promptText)}>
-        <Volume2 size={18} />
+      <button className="icon-btn sm" aria-label={speaking ? 'Stop reading' : 'Read aloud'} onClick={() => toggleSpeak(flipped ? item.answerText : item.promptText)}>
+        {speaking ? <VolumeX size={18} /> : <Volume2 size={18} />}
       </button>
       <button className="icon-btn sm" aria-label="Edit card" onClick={onEdit}>
         <Pencil size={18} />
@@ -151,7 +155,7 @@ export function StudyCard({ item, flipped, onFlip, onSwipe, onEdit, badge, swipe
             {!flipped && tools}
           </div>
           <div className={`face-body rich ${isLong(item.prompt) ? 'long' : ''}`} dangerouslySetInnerHTML={{ __html: item.prompt }} />
-          {hint && !flipped && <div className="face-hint">{item.card.hint || autoHint(item.answerText)}</div>}
+          {hint && !flipped && <div className={`face-hint ${item.card.hint ? 'own' : ''}`}>{item.card.hint || autoHint(item.answerText)}</div>}
           <div className="face-foot">
             {badge}
             <span className="tap-hint">Tap to flip</span>
