@@ -1,9 +1,10 @@
-import { ArrowUpDown, Brain, CalendarClock, ChevronDown, ChevronRight, ClipboardPaste, CopyPlus, Folder, FolderPlus, Layers, Merge, MoreHorizontal, Plus, Search, Settings as SettingsIcon, Trash2, X } from 'lucide-react'
+import { ArrowUpDown, Brain, CalendarClock, ChevronDown, ChevronRight, ClipboardPaste, CopyPlus, Folder, FolderPlus, FolderSync, Layers, Merge, MoreHorizontal, Plus, Search, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { NO_FOLDER, useDeckDrag } from '../components/DeckDrag'
 import { DeckMenu } from '../components/DeckMenu'
 import { DeckRow } from '../components/DeckRow'
+import { FolderShare } from '../components/FolderShare'
 import { ImportSheet } from '../components/ImportSheet'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { SyncBadge } from '../components/SyncBadge'
@@ -277,7 +278,8 @@ export function Home() {
                     aria-expanded={open}
                   >
                     {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                    <Folder size={16} /> {f.name} · {inFolder.length}
+                    {f.follow ? <FolderSync size={16} aria-label="Shared with you" /> : <Folder size={16} />} {f.name} · {inFolder.length}
+                    {f.share_code && <Users size={14} aria-label="Shared" />}
                   </button>
                   <span className="spacer grow" />
                   {inFolder.length > 1 && !selecting && sortButton(f.id, f.name)}
@@ -292,7 +294,7 @@ export function Home() {
                     </>
                   )}
                   {!selecting && (
-                    <button className="icon-btn sm" aria-label={`Rename or delete ${f.name}`} title="Rename or delete" onClick={() => openFolder(f)}>
+                    <button className="icon-btn sm" aria-label={`Rename, share or delete ${f.name}`} title="Rename, share or delete" onClick={() => openFolder(f)}>
                       <MoreHorizontal size={18} />
                     </button>
                   )}
@@ -336,6 +338,7 @@ export function Home() {
               {folderSheet === 'new' ? 'Create folder' : 'Save name'}
             </button>
           </form>
+          {folderSheet !== 'new' && <FolderShare folderId={folderSheet.id} onDone={(msg) => toast.show({ msg })} />}
           {folderSheet !== 'new' && (
             <button
               className="btn btn-danger btn-block"

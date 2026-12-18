@@ -1,9 +1,10 @@
-import { ArrowLeft, BarChart3, ChevronRight, CloudOff, Download, Keyboard, LogIn, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, BarChart3, ChevronRight, CloudOff, Download, FolderInput, Keyboard, LogIn, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { SettingsFields } from '../components/StudyShell'
 import { ICON, PasswordInput, Seg, Setting, useToast } from '../components/ui'
 import { downloadBackup, importFile } from '../lib/backup'
+import { codeFromLink } from '../lib/share'
 import { setPrefs, usePrefs, type Theme } from '../lib/prefs'
 import { openShortcuts } from '../components/Shortcuts'
 import { formatInterval } from '../lib/srs'
@@ -23,6 +24,8 @@ export function Settings() {
   const prefs = usePrefs()
   const toast = useToast()
   const fileInput = useRef<HTMLInputElement>(null)
+  const nav = useNavigate()
+  const [shared, setShared] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -205,6 +208,22 @@ export function Settings() {
               }
             }}
           />
+          <form
+            className="row"
+            style={{ marginTop: 14 }}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const code = codeFromLink(shared)
+              if (code) nav(`/s/${code}`)
+              else toast.show({ msg: 'That is not a shared folder link' })
+            }}
+          >
+            <input className="input grow" aria-label="Shared folder link" placeholder="Paste a shared folder link" value={shared} onChange={(e) => setShared(e.target.value)} />
+            <button className="btn" type="submit" disabled={!shared.trim()}>
+              <FolderInput size={16} /> Open
+            </button>
+          </form>
+          <div className="small muted" style={{ marginTop: 6 }}>For the Home Screen app, where links open in the browser instead.</div>
         </div>
       </div>
       {toast.node}

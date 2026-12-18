@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { SYNC_KINDS, db, type SyncKind } from './db'
+import { publishShares } from './share'
 import { supabase } from './supabase'
 
 interface RemoteRow {
@@ -156,6 +157,7 @@ async function runOnce() {
   try {
     await push(user.id)
     await pull()
+    await publishShares()
     const t = new Date().toISOString()
     await setMeta('lastSynced', t)
     setStatus({ state: 'idle', lastSynced: t })

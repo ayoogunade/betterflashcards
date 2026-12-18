@@ -12,6 +12,18 @@ export interface Folder extends SyncFields {
   name: string
   parent_id?: string | null
   sort_order: number
+  /** Set when you share this folder: the code in its link. Your edits are republished on sync. */
+  share_code?: string | null
+  /** Set on a folder someone shared with you: it keeps following their edits. */
+  follow?: FolderFollow | null
+}
+
+export interface FolderFollow {
+  code: string
+  /** Server time of the version applied last; the update check asks only for newer ones. */
+  at: ISODate
+  /** Newest edit time (owner's clock) among the decks and cards applied last. */
+  stamp: ISODate
 }
 
 export type Direction = 'def-term' | 'term-def' | 'mixed'

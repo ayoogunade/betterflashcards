@@ -1,7 +1,7 @@
 // Manual JSON backup: every synced table in one file. Restoring merges with the same
 // newest-wins rule as sync, so importing an old backup never overwrites newer work.
 
-import { SYNC_KINDS, addCard, createDeck, db, deckCards, updateDeck, type SyncKind } from './db'
+import { SYNC_KINDS, addCard, createDeck, db, deckCards, isBlankCard, updateDeck, type SyncKind } from './db'
 import { apply, stampOf } from './sync'
 import type { Card, Deck } from './types'
 
@@ -33,19 +33,35 @@ export async function downloadBackup() {
   downloadFile(`betterflashcards-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), 'application/json')
 }
 
+/** Source id and last edit time, kept in a shared folder so later versions can update the copy in place. */
+interface SourceIds {
+  id?: string
+  u?: string
+}
+
 /** One deck to hand to someone else: its cards and options, without stars, suspensions or study history. */
-export interface SharedDeck {
+export interface SharedDeck extends SourceIds {
   app: 'betterflashcards'
   kind: 'deck'
   version: 1
   deck: Pick<Deck, 'title' | 'description' | 'tags' | 'settings'>
-  cards: Pick<Card, 'type' | 'front' | 'back' | 'hint'>[]
+  cards: (Pick<Card, 'type' | 'front' | 'back' | 'hint'> & SourceIds)[]
 }
 
-export async function exportDeck(deck: Deck): Promise<SharedDeck> {
-  const cards = (await deckCards(deck.id)).map(({ type, front, back, hint }) => ({ type, front, back, hint }))
+/** `withIds` adds source ids and edit times, for shared folders. */
+export async function exportDeck(deck: Deck, withIds = false): Promise<SharedDeck> {
+  const cards = (await deckCards(deck.id))
+    .filter((c) => !withIds || !isBlankCard(c))
+    .map(({ id, updated_at, type, front, back, hint }) => ({ type, front, back, hint, ...(withIds && { id, u: updated_at }) }))
   const { title, description, tags, settings } = deck
-  return { app: 'betterflashcards', kind: 'deck', version: 1, deck: { title, description, tags, settings: { ...settings, examDate: null } }, cards }
+  return {
+    app: 'betterflashcards',
+    kind: 'deck',
+    version: 1,
+    ...(withIds && { id: deck.id, u: deck.updated_at }),
+    deck: { title, description, tags, settings: { ...settings, examDate: null } },
+    cards,
+  }
 }
 
 export async function downloadDeck(deck: Deck) {

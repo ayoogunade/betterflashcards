@@ -5,6 +5,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
 import { purgeTrash, requestPersistence } from './lib/db'
 import { applyPrefs } from './lib/prefs'
+import { startFollowing } from './lib/share'
 import { startSync } from './lib/sync'
 import { Shortcuts } from './components/Shortcuts'
 import { DeckPage } from './pages/DeckPage'
@@ -12,6 +13,7 @@ import { FlashcardsMode } from './pages/FlashcardsMode'
 import { Home } from './pages/Home'
 import { LearnMode } from './pages/LearnMode'
 import { Settings } from './pages/Settings'
+import { SharedFolderPage } from './pages/SharedFolder'
 import { SpacedMode } from './pages/SpacedMode'
 import { Stats } from './pages/Stats'
 import { Trash } from './pages/Trash'
@@ -58,6 +60,7 @@ function ScrollToTop() {
 void requestPersistence()
 void purgeTrash()
 startSync()
+startFollowing()
 applyPrefs()
 
 createRoot(document.getElementById('root')!).render(
@@ -67,6 +70,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/" element={<Home />} />
         <Route path="/trash" element={<Trash />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/s/:code" element={<SharedFolderPage />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/deck/:id" element={<DeckPage />} />
         <Route
