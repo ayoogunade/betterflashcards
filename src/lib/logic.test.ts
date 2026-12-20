@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Card, CardState } from './types'
 import { clozeCount, parseCloze, renderCloze, stripCloze } from './cloze'
 import { parseImport, textToHtml } from './importParser'
 import {
@@ -208,6 +209,20 @@ describe('deck as ~ / * text', async () => {
   it('keeps a literal backslash before a separator', () => {
     const [one] = [b('C:\\~x', 'y')]
     expect(planDeckText([one], deckToText([one])).changed).toBe(0)
+  })
+  it('leaves a row that only moved untouched, so its formatting survives', () => {
+    const plan = planDeckText(cards, 'a\\*b \\~ c ~ line 1\nline 2 *\nRAM ~ Memory *\nCPU ~ Processor *')
+    expect(plan).toMatchObject({ changed: 0, added: 0, removed: [] })
+    expect(plan.steps).toEqual([{ old: 1 }, { old: 2 }, { old: 0 }])
+  })
+})
+
+describe('cloze study item', async () => {
+  const { buildItem } = await import('./render')
+  it('the typed answer is only the blanks being asked', () => {
+    const card = { id: 'c', deck_id: 'd', type: 'cloze', front: '{{c1::Paris}} is the capital of {{c2::France}}', back: '' } as Card
+    const state = { key: 'c:1', card_id: 'c', sub_index: 1 } as CardState
+    expect(buildItem(card, state, 'term-def').answerText).toBe('France')
   })
 })
 

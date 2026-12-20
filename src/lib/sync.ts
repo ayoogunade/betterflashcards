@@ -57,16 +57,28 @@ const setMeta = (key: string, value: unknown) => db.meta.put({ key, value })
 
 // ---- Push / pull ----
 
-async function push(userId: string) {
-  const startedAt = new Date().toISOString()
-  const since = (await getMeta<string>('pushedAt')) ?? ''
+/**
+ * Rows changed since `since`, plus every tombstone. A row deleted and then recreated with the same
+ * id (a cloze blank removed and added back, a followed deck re-added) has both a live row and a
+ * tombstone; the row that exists wins, since sending both in one upsert makes Postgres reject the batch.
+ */
+export async function pushRows(since: string) {
   const rows: Omit<RemoteRow, 'server_at'>[] = []
   for (const kind of SYNC_KINDS) {
     const changed = await db.table(kind).where(STAMP[kind]).above(since).toArray()
     for (const r of changed) rows.push({ kind, id: r[PK[kind]], data: r, updated_at: stampOf(kind, r), purged: false })
   }
   const tombs = await db.tombstones.toArray()
-  for (const t of tombs) rows.push({ kind: t.kind, id: t.id, data: null, updated_at: t.at, purged: true })
+  for (const t of tombs) {
+    if (!(await db.table(t.kind).get(t.id))) rows.push({ kind: t.kind, id: t.id, data: null, updated_at: t.at, purged: true })
+  }
+  return { rows, tombs }
+}
+
+async function push(userId: string) {
+  const startedAt = new Date().toISOString()
+  const since = (await getMeta<string>('pushedAt')) ?? ''
+  const { rows, tombs } = await pushRows(since)
 
   for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
     const chunk = rows.slice(i, i + PUSH_CHUNK).map((r) => ({ ...r, user_id: userId }))

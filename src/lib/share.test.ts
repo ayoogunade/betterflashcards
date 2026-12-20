@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addCard, createDeck, createFolder, db, deckCards, updateCard, updateDeck } from './db'
+import { addCard, createDeck, createFolder, db, deckCards, moveCards, updateCard, updateDeck } from './db'
 import { applyShare, codeFromLink, folderIdFor, folderSnapshot, localId, type SharedFolder } from './share'
 
 const CODE = '0123456789abcdef0123456789abcdef'
@@ -94,5 +94,29 @@ describe('shared folders', () => {
     await db.cards.update(fa, { back: '<p>friend wording</p>' })
     await asFriend(snap, '2026-12-19T00:00:00Z')
     expect((await db.cards.get(fa))?.back).toBe('<p>friend wording</p>')
+  })
+
+  it("follows a card the owner moved to another deck, and a deck moved back out of the friend's Trash", async () => {
+    const { f, d, a, e } = await ownerFolder()
+    const v1 = await folderSnapshot((await db.folders.get(f.id))!)
+    await new Promise((r) => setTimeout(r, 5))
+    await updateDeck(e.id, { folder_id: null })
+    const v2 = await folderSnapshot((await db.folders.get(f.id))!)
+    await new Promise((r) => setTimeout(r, 5))
+    await updateDeck(e.id, { folder_id: f.id })
+    await moveCards([a.id], e.id)
+    const v3 = await folderSnapshot((await db.folders.get(f.id))!)
+    await Promise.all(db.tables.map((t) => t.clear()))
+
+    await asFriend(v1)
+    await asFriend(v2, '2026-12-19T00:00:00Z')
+    const fe = localId(CODE, e.id)
+    expect((await db.decks.get(fe))?.deleted_at).toBeTruthy()
+    await asFriend(v3, '2026-12-20T00:00:00Z')
+    expect((await db.decks.get(fe))?.deleted_at).toBeNull()
+    const fa = localId(CODE, a.id)
+    expect((await deckCards(fe)).some((c) => c.id === fa)).toBe(true)
+    expect((await deckCards(localId(CODE, d.id))).some((c) => c.id === fa)).toBe(false)
+    expect((await db.cardStates.get(`${fa}:0`))?.deck_id).toBe(fe)
   })
 })

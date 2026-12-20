@@ -1,6 +1,6 @@
 import katex from 'katex'
 import { useSyncExternalStore } from 'react'
-import { renderCloze } from './cloze'
+import { parseCloze, renderCloze } from './cloze'
 import { htmlToText } from './db'
 import type { Card, CardState, Direction } from './types'
 
@@ -55,7 +55,8 @@ export function buildItem(card: Card, state: CardState, direction: Direction, se
     const prompt = renderMath(renderCloze(card.front, state.sub_index, false))
     const filled = renderMath(renderCloze(card.front, state.sub_index, true))
     const answer = card.back ? `${filled}<div class="face-extra muted" style="margin-top:14px;font-size:0.8em">${renderMath(card.back)}</div>` : filled
-    const blanks = card.front.match(/\{\{(?:c\d+::)?([\s\S]*?)\}\}/g) ?? []
+    // Only the blanks being asked: other groups are shown filled in, so they aren't part of the answer.
+    const blanks = parseCloze(card.front).filter((b) => b.group === state.sub_index).map((b) => b.answer)
     return {
       key: state.key,
       card,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capForExam, dueCounts, formatInterval, newLeftToday, nextDue, preview, schedule, type QueueItem } from './srs'
+import { capForExam, dueCounts, examCutoff, formatInterval, newLeftToday, nextDue, preview, schedule, type QueueItem } from './srs'
 import { DEFAULT_DECK_SETTINGS } from './types'
 
 const S = DEFAULT_DECK_SETTINGS
@@ -73,6 +73,23 @@ describe('session queue', () => {
     const today = { srs: schedule(null, 3, new Date(), S) }
     expect(newLeftToday([today, today, { srs: null }], 10, Date.now())).toBe(8)
     expect(dueCounts([today, { srs: null }], 10, Date.now()).newToday).toBe(1)
+  })
+  it('ends "today" at local midnight on a daylight saving day', () => {
+    const tz = process.env.TZ
+    process.env.TZ = 'America/Toronto'
+    try {
+      // 1 Nov 2026 is 25 hours long in Toronto: 23:30 that evening is still today.
+      const noon = new Date(2026, 10, 1, 12).getTime()
+      const late = { srs: { ...schedule(null, 3, new Date(noon), S), due: new Date(2026, 10, 1, 23, 30).toISOString() } }
+      expect(dueCounts([late], 10, noon).today).toBe(1)
+      // 8 Mar 2027 is 23 hours long: 00:30 the next morning is not.
+      const spring = new Date(2027, 2, 14, 12).getTime()
+      const early = { srs: { ...schedule(null, 3, new Date(spring), S), due: new Date(2027, 2, 15, 0, 30).toISOString() } }
+      expect(dueCounts([early], 10, spring).today).toBe(0)
+      expect(examCutoff('2026-11-02')).toBe(new Date(2026, 10, 1).getTime())
+    } finally {
+      process.env.TZ = tz
+    }
   })
 })
 

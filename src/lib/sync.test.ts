@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addCard, createDeck, db, deckCards, destroyDeck, updateDeck } from './db'
-import { apply, shouldApply } from './sync'
+import { addCard, createDeck, db, deckCards, destroyDeck, importCards, updateCard, updateDeck } from './db'
+import { apply, pushRows, shouldApply } from './sync'
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
@@ -36,6 +36,28 @@ describe('sync merge', () => {
     await apply([{ kind: 'decks', id: e.id, data: null, updated_at: '2099-01-01T00:00:00Z', purged: true, server_at: '' }])
     expect(await db.decks.get(e.id)).toBeUndefined()
     expect(await db.tombstones.get(`decks:${e.id}`)).toBeUndefined()
+  })
+
+  it('a row deleted and recreated before the next push is sent once, not also as a purge', async () => {
+    const d = await createDeck('Cloze')
+    const c = await addCard(d.id, { type: 'cloze', front: '{{c1::a}} {{c2::b}}', back: '' })
+    await updateCard(c.id, { front: '{{c1::a}} b' })
+    expect(await db.tombstones.get(`cardStates:${c.id}:1`)).toBeTruthy()
+    await updateCard(c.id, { front: '{{c1::a}} {{c2::b}}' })
+    const { rows } = await pushRows('')
+    expect(rows.filter((r) => r.kind === 'cardStates' && r.id === `${c.id}:1`).map((r) => r.purged)).toEqual([false])
+
+    await destroyDeck(d.id)
+    expect((await pushRows('')).rows.some((r) => r.kind === 'decks' && r.id === d.id && r.purged)).toBe(true)
+  })
+
+  it('replacing cards on import keeps their progress for a restore', async () => {
+    const d = await createDeck('Replace')
+    const c = await addCard(d.id, { type: 'basic', front: '<p>a</p>', back: '<p>b</p>' })
+    await db.cardStates.update(`${c.id}:0`, { status: 'mastered' })
+    await importCards(d.id, [{ type: 'basic', front: 'x', back: 'y' }], true)
+    expect((await db.cards.get(c.id))?.deleted_at).toBeTruthy()
+    expect((await db.cardStates.get(`${c.id}:0`))?.status).toBe('mastered')
   })
 })
 

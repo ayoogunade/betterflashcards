@@ -217,13 +217,19 @@ export function LearnMode() {
 
   const undoLast = async () => {
     const step = undo[undo.length - 1]
-    if (!step) return
-    await db.cardStates.put(step.prev)
-    await hardDelete('reviewLogs', [step.logId])
-    setUndo((u) => u.slice(0, -1))
-    setRound(step.round)
-    setPhase('card')
-    setFlipped(true)
+    // Shares rate's guard: a double press would revert one step but drop two from the stack.
+    if (!step || busy.current) return
+    busy.current = true
+    try {
+      await db.cardStates.put(step.prev)
+      await hardDelete('reviewLogs', [step.logId])
+      setUndo((u) => u.slice(0, -1))
+      setRound(step.round)
+      setPhase('card')
+      setFlipped(true)
+    } finally {
+      busy.current = false
+    }
   }
 
   const actions = useStudyActions({

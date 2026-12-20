@@ -138,7 +138,7 @@ export async function applyShare(code: string, data: SharedFolder, at: string): 
         }
         await db.decks.add(fresh)
       } else if (newer(sd.u)) {
-        await db.decks.update(did, { title, description: description ?? '', tags: tags ?? [], updated_at: t })
+        await db.decks.update(did, { title, description: description ?? '', tags: tags ?? [], deleted_at: null, updated_at: t })
       }
 
       const ids = sd.cards.filter((c) => c.id).map((c) => localId(code, c.id!))
@@ -155,8 +155,10 @@ export async function applyShare(code: string, data: SharedFolder, at: string): 
           await db.cards.add(card)
           res.added++
         } else if (newer(sc.u)) {
-          await db.cards.update(mine.id, { ...row, deleted_at: null, updated_at: t })
-          card = { ...mine, ...row, deleted_at: null }
+          // deck_id too: a card the owner moved to another deck in the folder keeps its id.
+          await db.cards.update(mine.id, { ...row, deck_id: did, deleted_at: null, updated_at: t })
+          if (mine.deck_id !== did) await db.cardStates.where('card_id').equals(mine.id).modify({ deck_id: did, updated_at: t })
+          card = { ...mine, ...row, deck_id: did, deleted_at: null }
           res.updated++
         }
         if (card) await syncStates(card)
