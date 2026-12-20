@@ -87,7 +87,7 @@ export function schedule(prev: SrsData | null | undefined, grade: Grade, now: Da
 export function examCutoff(examDate: string | null | undefined): number | null {
   if (!examDate) return null
   const t = Date.parse(`${examDate}T00:00`)
-  return Number.isNaN(t) ? null : t - DAY
+  return Number.isNaN(t) ? null : addLocalDays(t, -1)
 }
 
 /** With an exam date, nothing is due after the day before it, so every card comes up again in time. */
@@ -121,6 +121,13 @@ export const isDue = (st: Pick<CardState, 'srs'>, now: number) => !!st.srs && Da
 export function startOfDay(now: number): number {
   const d = new Date(now)
   d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+/** Same local time `n` calendar days later. Not `n * DAY`: a daylight saving day is 23 or 25 hours. */
+function addLocalDays(t: number, n: number): number {
+  const d = new Date(t)
+  d.setDate(d.getDate() + n)
   return d.getTime()
 }
 
@@ -159,8 +166,8 @@ export function nextDue(items: QueueItem[], now: number, newLeft: number, skip?:
 
 /** Counts for the deck page and home: due now, due by end of today, due within 7 days, new available today. */
 export function dueCounts(states: Pick<CardState, 'srs'>[], newPerDay: number, now: number) {
-  const endToday = startOfDay(now) + DAY
-  const week = endToday + 6 * DAY
+  const endToday = addLocalDays(startOfDay(now), 1)
+  const week = addLocalDays(startOfDay(now), 7)
   let dueNow = 0
   let today = 0
   let thisWeek = 0

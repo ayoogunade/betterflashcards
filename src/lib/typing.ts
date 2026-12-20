@@ -6,13 +6,18 @@ export interface AnswerPart {
   kind: 'ok' | 'extra' | 'missing'
 }
 
-/** Lowercase, drop punctuation, so "The CPU." matches "the cpu". */
-const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** Lowercase, drop punctuation, so "The CPU." matches "the cpu". NFC first, so an accent typed as a combining mark still counts. */
+const norm = (w: string) => w.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 const words = (s: string) => s.split(/\s+/).filter((w) => norm(w))
 
 export function compareAnswer(typed: string, expected: string): { correct: boolean; parts: AnswerPart[] } {
   const a = words(typed)
   const b = words(expected)
+  // An answer made only of symbols ("&", "->") has no words to compare, so compare it as typed.
+  if (!b.length && expected.trim()) {
+    const correct = typed.replace(/\s+/g, '') === expected.replace(/\s+/g, '')
+    return { correct, parts: [{ text: expected.trim(), kind: correct ? 'ok' : 'missing' }] }
+  }
   // Longest common subsequence on normalised words.
   const lcs = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
   for (let i = a.length - 1; i >= 0; i--)

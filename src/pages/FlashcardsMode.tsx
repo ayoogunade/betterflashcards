@@ -68,6 +68,8 @@ export function FlashcardsMode() {
 
   // After "Reset progress" in Options, rebuild once the cleared piles reach the live data.
   const pendingRebuild = useRef(false)
+  /** Set while a sort or undo is saving, so a double press or key repeat can't act on the same card twice. */
+  const busy = useRef(false)
   useEffect(() => {
     if (data && pendingRebuild.current) {
       pendingRebuild.current = false
@@ -92,29 +94,39 @@ export function FlashcardsMode() {
     })
 
   const sortCard = async (know: boolean) => {
-    if (!st || !order) return
-    await db.cardStates.put({ ...st, know_pile: know ? 'know' : 'dont_know', updated_at: now() })
-    const logId = await logReview({
-      card_id: st.card_id,
-      deck_id: st.deck_id,
-      sub_index: st.sub_index,
-      mode: 'flashcards',
-      rating: know ? 'know' : 'dont_know',
-      duration_ms: Date.now() - shownAt.current,
-    })
-    setUndo((u) => [...u, { pos, prev: st, logId }])
-    setPos((p) => p + 1)
-    setFlipped(false)
+    if (!st || !order || busy.current) return
+    busy.current = true
+    try {
+      await db.cardStates.put({ ...st, know_pile: know ? 'know' : 'dont_know', updated_at: now() })
+      const logId = await logReview({
+        card_id: st.card_id,
+        deck_id: st.deck_id,
+        sub_index: st.sub_index,
+        mode: 'flashcards',
+        rating: know ? 'know' : 'dont_know',
+        duration_ms: Date.now() - shownAt.current,
+      })
+      setUndo((u) => [...u, { pos, prev: st, logId }])
+      setPos((p) => p + 1)
+      setFlipped(false)
+    } finally {
+      busy.current = false
+    }
   }
 
   const undoLast = async () => {
     const step = undo[undo.length - 1]
-    if (!step) return
-    await db.cardStates.put(step.prev)
-    await hardDelete('reviewLogs', [step.logId])
-    setUndo((u) => u.slice(0, -1))
-    setPos(step.pos)
-    setFlipped(true)
+    if (!step || busy.current) return
+    busy.current = true
+    try {
+      await db.cardStates.put(step.prev)
+      await hardDelete('reviewLogs', [step.logId])
+      setUndo((u) => u.slice(0, -1))
+      setPos(step.pos)
+      setFlipped(true)
+    } finally {
+      busy.current = false
+    }
   }
 
   const go = (d: number) => {

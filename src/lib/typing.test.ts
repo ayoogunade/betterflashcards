@@ -20,4 +20,14 @@ describe('compareAnswer', () => {
   it('is never correct against an empty answer', () => {
     expect(compareAnswer('', '').correct).toBe(false)
   })
+
+  it('matches an accent typed as a combining mark', () => {
+    expect(compareAnswer('cafe\u0301', 'café').correct).toBe(true)
+  })
+
+  it('compares an answer made only of symbols as typed', () => {
+    expect(compareAnswer('&', '&').correct).toBe(true)
+    expect(compareAnswer(' - > ', '->').correct).toBe(true)
+    expect(compareAnswer('+', '&').correct).toBe(false)
+  })
 })

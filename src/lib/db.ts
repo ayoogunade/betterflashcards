@@ -284,8 +284,8 @@ export async function importCards(deckId: string, parsed: ParsedCard[], replace:
     if (replace) {
       const t = now()
       const old = await deckCards(deckId)
+      // Soft delete only, and their states stay (see syncStates), so a card restored from "Restore cards" keeps its progress.
       await db.cards.bulkUpdate(old.map((c) => ({ key: c.id, changes: { deleted_at: t, updated_at: t } })))
-      await hardDelete('cardStates', (await db.cardStates.where('deck_id').equals(deckId).primaryKeys()) as string[])
     }
     const existing = replace ? [] : await deckCards(deckId)
     let order = existing.length ? existing[existing.length - 1].sort_order + 1 : 0
