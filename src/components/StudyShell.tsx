@@ -1,7 +1,7 @@
 import { CalendarOff, Pause, Settings2, Undo2, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ICON, NumberInput, Seg, Setting, Sheet, Switch, useToast } from './ui'
+import { Empty, ICON, NumberInput, Seg, Setting, Sheet, Switch, useToast } from './ui'
 import { isGroupKey, resetProgress, tomorrow, updateCard, updateDeck } from '../lib/db'
 import { backHref, useKeys } from '../lib/hooks'
 import { getPrefs, setPrefs } from '../lib/prefs'
@@ -82,9 +82,20 @@ export function useStudyActions({ card, keys, onUndo, onRestore }: { card?: Card
   return { row, toast: toast.node }
 }
 
-/** Why a study screen has nothing to show. */
-export const emptyReason = (data: { cards: Card[] } | null | undefined) =>
-  data?.cards.length ? 'The cards here are suspended or skipped until tomorrow.' : 'Add some cards first.'
+/** A study screen with nothing to show. `reason` replaces the usual explanation when not filtering to starred cards. */
+export function NoCards({ data, starredOnly, reason }: { data: { cards: Card[] }; starredOnly?: boolean; reason?: string }) {
+  return (
+    <Empty icon={<X size={40} />} title={starredOnly ? 'No starred cards' : 'No cards to study'}>
+      <p>
+        {starredOnly
+          ? 'Turn off "Starred cards only" in Options.'
+          : (reason ?? (data.cards.length ? 'The cards here are suspended or skipped until tomorrow.' : 'Add some cards first.'))}
+      </p>
+    </Empty>
+  )
+}
+
+export const DeckNotFound = () => <Empty icon={<X size={40} />} title="Deck not found" />
 
 type OptionKey = keyof DeckSettings
 

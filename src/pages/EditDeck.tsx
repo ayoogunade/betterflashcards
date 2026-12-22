@@ -5,7 +5,7 @@ import { CardFields, CardPreview } from '../components/CardFields'
 import { DeckTextSheet } from '../components/DeckTextSheet'
 import { ImportSheet } from '../components/ImportSheet'
 import { ICON, Sheet, useToast } from '../components/ui'
-import { addCard, alive, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
+import { addCard, alive, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, setCardsDeleted, updateCard, updateDeck } from '../lib/db'
 import { useDeck, useDecks, useKeys } from '../lib/hooks'
 import type { Card } from '../lib/types'
 
@@ -92,13 +92,12 @@ export function EditDeck() {
   const pickedIds = picked ? cards.filter((c) => picked.has(c.id)).map((c) => c.id) : []
 
   const bulkDelete = async () => {
-    const t = now()
-    await db.cards.bulkUpdate(pickedIds.map((key) => ({ key, changes: { deleted_at: t, updated_at: t } })))
+    await setCardsDeleted(pickedIds, true)
     const ids = pickedIds
     setPicked(null)
     toast.show({
       msg: `Deleted ${ids.length} cards`,
-      action: { label: 'Undo', run: () => void db.cards.bulkUpdate(ids.map((key) => ({ key, changes: { deleted_at: null, updated_at: now() } }))) },
+      action: { label: 'Undo', run: () => void setCardsDeleted(ids, false) },
     })
   }
   const bulkStar = async () => {

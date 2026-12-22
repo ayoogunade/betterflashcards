@@ -1,8 +1,8 @@
-import { ArrowLeft, BarChart3, ChevronRight, CloudOff, Download, FolderInput, Keyboard, LogIn, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { BarChart3, ChevronRight, CloudOff, Download, FolderInput, Keyboard, LogIn, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { SettingsFields } from '../components/StudyShell'
-import { ICON, PasswordInput, Seg, Setting, useToast } from '../components/ui'
+import { BackBar, ICON, PasswordInput, Seg, Setting, useToast } from '../components/ui'
 import { downloadBackup, importFile } from '../lib/backup'
 import { codeFromLink } from '../lib/share'
 import { setPrefs, usePrefs, type Theme } from '../lib/prefs'
@@ -48,12 +48,7 @@ export function Settings() {
 
   return (
     <div className="page">
-      <div className="topbar">
-        <Link to="/" className="icon-btn" aria-label="Back to library">
-          <ArrowLeft size={ICON} />
-        </Link>
-        <h1>Settings</h1>
-      </div>
+      <BackBar title="Settings" />
 
       <div className="section">
         <h3 className="section-title">Sync</h3>

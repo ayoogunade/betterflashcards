@@ -2,6 +2,7 @@ import { Copy } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { applyDeckText } from '../lib/db'
 import { deckToText, planDeckText } from '../lib/importParser'
+import { plural } from '../lib/plural'
 import type { Card } from '../lib/types'
 import { Sheet } from './ui'
 
@@ -17,7 +18,7 @@ export function DeckTextSheet({ deckId, cards, onClose, onDone }: { deckId: stri
   const summary = [changed && `${changed} changed`, added && `${added} added`, removed.length && `${removed.length} removed`].filter(Boolean).join(', ')
 
   const save = async () => {
-    if (removed.length && !confirm(`This removes ${removed.length} card${removed.length === 1 ? '' : 's'} and their progress. Save anyway?`)) return
+    if (removed.length && !confirm(`This removes ${plural(removed.length, 'card')} and their progress. Save anyway?`)) return
     setBusy(true)
     await applyDeckText(deckId, base, plan)
     onDone(summary)

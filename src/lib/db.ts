@@ -8,6 +8,7 @@ import {
   type CardState,
   type Deck,
   type Folder,
+  type Rating,
   type ReviewLog,
 } from './types'
 
@@ -279,12 +280,16 @@ export async function restoreCards(ids: string[]) {
   for (const id of ids) await updateCard(id, { deleted_at: null })
 }
 
+/** Soft-deletes cards (or brings them back) as they are, leaving linked copies alone, unlike `deleteCard`. */
+export function setCardsDeleted(ids: string[], deleted: boolean) {
+  const t = now()
+  return db.cards.bulkUpdate(ids.map((key) => ({ key, changes: { deleted_at: deleted ? t : null, updated_at: t } })))
+}
+
 export async function importCards(deckId: string, parsed: ParsedCard[], replace: boolean) {
   await db.transaction('rw', [db.cards, db.cardStates, db.decks, db.tombstones], async () => {
     if (replace) {
-      const t = now()
-      const old = await deckCards(deckId)
-      await db.cards.bulkUpdate(old.map((c) => ({ key: c.id, changes: { deleted_at: t, updated_at: t } })))
+      await setCardsDeleted((await deckCards(deckId)).map((c) => c.id), true)
       await hardDelete('cardStates', (await db.cardStates.where('deck_id').equals(deckId).primaryKeys()) as string[])
     }
     const existing = replace ? [] : await deckCards(deckId)
@@ -342,9 +347,8 @@ export async function moveCards(ids: string[], toDeckId: string) {
 
 /** Soft-delete cards left completely empty, e.g. when leaving the editor. */
 export async function removeBlankCards(deckId: string) {
-  const t = now()
   const blank = (await deckCards(deckId)).filter(isBlankCard)
-  if (blank.length) await db.cards.bulkUpdate(blank.map((c) => ({ key: c.id, changes: { deleted_at: t, updated_at: t } })))
+  if (blank.length) await setCardsDeleted(blank.map((c) => c.id), true)
   return blank.length
 }
 
@@ -393,11 +397,20 @@ export async function resetProgress(deckId: string, what: 'study' | 'schedule' =
   await db.cardStates.bulkPut(states.map((s) => ({ ...s, ...patch, updated_at: t })))
 }
 
-export async function logReview(entry: Omit<ReviewLog, 'id' | 'reviewed_at'>): Promise<string> {
+/** Saves a card's state after an answer and logs the answer, timed from `shownAt`. Returns the log id, for undo. */
+export async function recordReview(next: CardState, mode: ReviewLog['mode'], rating: Rating, shownAt: number): Promise<string> {
+  await db.cardStates.put(next)
+  const { card_id, deck_id, sub_index } = next
   const id = uid()
-  await db.reviewLogs.add({ ...entry, id, reviewed_at: now() })
-  await db.decks.update(entry.deck_id, { last_studied_at: now() })
+  await db.reviewLogs.add({ card_id, deck_id, sub_index, mode, rating, duration_ms: Date.now() - shownAt, id, reviewed_at: now() })
+  await db.decks.update(deck_id, { last_studied_at: now() })
   return id
+}
+
+/** Takes an answer back: the card's state as it was before, and its log gone. */
+export async function undoReview(prev: CardState, logId: string) {
+  await db.cardStates.put(prev)
+  await hardDelete('reviewLogs', [logId])
 }
 
 // ---- Folders ----

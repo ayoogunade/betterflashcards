@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef } from 'react'
 import { db } from '../lib/db'
+import { plural } from '../lib/plural'
 import { countByDay, dayKey, heatmapWeeks, streak } from '../lib/stats'
 
 const WEEKS = 26
@@ -31,7 +32,7 @@ export function Heatmap({ byDay }: { byDay: Map<string, number> }) {
         {weeks.map((col, i) => (
           <div key={i} className="heat-col">
             {col.map((c) => (
-              <div key={c.key} className={`heat l${c.level} ${c.future ? 'future' : ''}`} title={`${c.key}: ${c.count} review${c.count === 1 ? '' : 's'}`} />
+              <div key={c.key} className={`heat l${c.level} ${c.future ? 'future' : ''}`} title={`${c.key}: ${plural(c.count, 'review')}`} />
             ))}
           </div>
         ))}

@@ -1,5 +1,6 @@
-import { Eye, EyeOff, X } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, X } from 'lucide-react'
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { STATUS_LABEL, statusCounts } from '../lib/learn'
 import type { Status } from '../lib/types'
 
@@ -27,6 +28,31 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
+    </div>
+  )
+}
+
+/** Page header: a back arrow, the title, then any buttons. */
+export function BackBar({
+  title,
+  to = '/',
+  label = 'Back to library',
+  truncate,
+  children,
+}: {
+  title: ReactNode
+  to?: string
+  label?: string
+  truncate?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <div className="topbar">
+      <Link to={to} className="icon-btn" aria-label={label}>
+        <ArrowLeft size={ICON} />
+      </Link>
+      <h1 className={truncate ? 'truncate' : undefined}>{title}</h1>
+      {children}
     </div>
   )
 }
