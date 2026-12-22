@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { hasCloze } from '../lib/cloze'
 import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
 import { useDecks } from '../lib/hooks'
+import { plural } from '../lib/plural'
 import { getPrefs, setPrefs } from '../lib/prefs'
 import { highlightClozeSource, renderMath } from '../lib/render'
 import type { Card, CardType } from '../lib/types'
@@ -51,7 +52,7 @@ function CopiesNote({ card }: { card: Card }) {
   if (!decks?.n) return null
   return (
     <p className="small muted copies-note">
-      <Link2 size={14} /> Also updates {decks.n === 1 ? '1 copy' : `${decks.n} copies`} in {decks.titles.join(', ')}
+      <Link2 size={14} /> Also updates {plural(decks.n, 'copy', 'copies')} in {decks.titles.join(', ')}
     </p>
   )
 }

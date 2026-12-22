@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, FolderPlus, Layers, LinkIcon, RefreshCw } from 'lucide-react'
+import { FolderPlus, Layers, LinkIcon, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Empty, ICON } from '../components/ui'
+import { BackBar, Empty, ICON } from '../components/ui'
 import { db } from '../lib/db'
+import { plural } from '../lib/plural'
 import { setPrefs, usePrefs } from '../lib/prefs'
 import { applyShare, fetchShare, folderIdFor, type SharedFolder } from '../lib/share'
 
@@ -33,14 +34,7 @@ export function SharedFolderPage() {
     nav('/')
   }
 
-  const header = (
-    <div className="topbar">
-      <Link to="/" className="icon-btn" aria-label="Back to library">
-        <ArrowLeft size={ICON} />
-      </Link>
-      <h1 className="truncate">Shared folder</h1>
-    </div>
-  )
+  const header = <BackBar title="Shared folder" truncate />
 
   if (!share || !folders) return <div className="page">{header}</div>
   if (share === 'missing')
@@ -70,7 +64,7 @@ export function SharedFolderPage() {
       <div className="panel">
         <h2 style={{ marginTop: 0 }}>{data.name}</h2>
         <p className="small muted" style={{ marginTop: 0 }}>
-          {data.decks.length} {data.decks.length === 1 ? 'deck' : 'decks'} · {cards} {cards === 1 ? 'card' : 'cards'}
+          {plural(data.decks.length, 'deck')} · {plural(cards, 'card')}
         </p>
         {mine ? (
           <p className="small">This is your folder. People with the link get your edits automatically.</p>

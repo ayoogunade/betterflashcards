@@ -1,10 +1,10 @@
-import { ArrowLeft, Brain, CalendarClock, Copy, GraduationCap, MoreHorizontal, Pause, Pencil, Play, Plus, Star, TriangleAlert } from 'lucide-react'
+import { Brain, CalendarClock, Copy, GraduationCap, MoreHorizontal, Pause, Pencil, Play, Plus, Star, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { DeckMenu } from '../components/DeckMenu'
 import { Heatmap, useActivity } from '../components/Heatmap'
-import { Empty, ICON, MasteryBar, StatGrid, StatusBadge, useToast } from '../components/ui'
+import { BackBar, Empty, ICON, MasteryBar, StatGrid, StatusBadge, useToast } from '../components/ui'
 import { addCard, isBlankCard, isSkipped, updateCard } from '../lib/db'
 import { studyStates, useDeck, useKeepScroll, useKeys } from '../lib/hooks'
 import { LEECH_AT, isLeech, masteryPercent, matchesFilter, type CardFilter } from '../lib/learn'
@@ -68,18 +68,14 @@ export function DeckPage() {
 
   return (
     <div className="page wide">
-      <div className="topbar">
-        <Link to="/" className="icon-btn" aria-label="Back to library">
-          <ArrowLeft size={ICON} />
-        </Link>
-        <h1 className="truncate">{deck.title || 'Untitled deck'}</h1>
+      <BackBar title={deck.title || 'Untitled deck'} truncate>
         <Link to={`/deck/${deck.id}/edit`} className="btn">
           <Pencil size={16} /> Edit
         </Link>
         <button className="icon-btn" aria-label="Deck actions" onClick={() => setMenu(true)}>
           <MoreHorizontal size={ICON} />
         </button>
-      </div>
+      </BackBar>
 
       {deck.description && (
         <p className="muted" style={{ marginTop: 0 }}>

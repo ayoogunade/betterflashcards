@@ -1,7 +1,7 @@
 import { Copy, FileDown, FileText, Share2, Folder, FolderPlus, Pin, PinOff, RotateCcw, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { downloadDeck, downloadFile } from '../lib/backup'
+import { deckFileName, downloadDeck, downloadFile } from '../lib/backup'
 import { copyIntoNewDeck, createFolder, deckCards, isBlankCard, resetProgress, trashDeck, updateDeck } from '../lib/db'
 import { exportTsv } from '../lib/importParser'
 import { useFolders } from '../lib/hooks'
@@ -104,8 +104,7 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
         </button>
         <button
           onClick={async () => {
-            const name = (deck.title || 'deck').replace(/[^\w\- ]+/g, '').trim() || 'deck'
-            downloadFile(`${name}.txt`, exportTsv(await deckCards(deck.id)), 'text/tab-separated-values')
+            downloadFile(`${deckFileName(deck)}.txt`, exportTsv(await deckCards(deck.id)), 'text/tab-separated-values')
             done('Exported for Anki or Quizlet')
           }}
         >

@@ -1,7 +1,6 @@
-import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Heatmap, useActivity } from '../components/Heatmap'
-import { ICON, MasteryBar, StatGrid } from '../components/ui'
+import { BackBar, MasteryBar, StatGrid } from '../components/ui'
 import { alive } from '../lib/db'
 import { useDecks } from '../lib/hooks'
 import { masteryPercent } from '../lib/learn'
@@ -18,12 +17,7 @@ export function Stats() {
 
   return (
     <div className="page">
-      <div className="topbar">
-        <Link to="/settings" className="icon-btn" aria-label="Back to settings">
-          <ArrowLeft size={ICON} />
-        </Link>
-        <h1>Stats</h1>
-      </div>
+      <BackBar title="Stats" to="/settings" label="Back to settings" />
 
       <div className="panel">
         <h3 className="section-title" style={{ marginTop: 0 }}>Reviews</h3>

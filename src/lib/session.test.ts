@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addCard, createDeck, createFolder, db, deleteCard, deleteFolder, deletedCards, isSkipped, restoreCards, tomorrow, updateCard, updateDeck } from './db'
+import { addCard, createDeck, createFolder, db, deleteCard, deleteFolder, deletedCards, isSkipped, recordReview, restoreCards, setCardsDeleted, tomorrow, undoReview, updateCard, updateDeck } from './db'
 import { studyStates } from './hooks'
 import { LEECH_AT, answerRound, matchesFilter, restoreRound, startRound } from './learn'
+import { plural } from './plural'
 
 const basic = (n: number) => ({ type: 'basic' as const, front: `<p>T${n}</p>`, back: `<p>D${n}</p>` })
 
@@ -72,4 +73,39 @@ it('filters match by status, star and leech', async () => {
   expect(matchesFilter('starred', st, card)).toBe(false)
   expect(matchesFilter('starred', st, { starred: true })).toBe(true)
   expect(matchesFilter('leech', { ...st, lapses: LEECH_AT }, card)).toBe(true)
+})
+
+describe('recording an answer', () => {
+  it('saves the state and log, and undo takes both back', async () => {
+    const deck = await createDeck('D')
+    const card = await addCard(deck.id, basic(1))
+    const prev = (await db.cardStates.where('card_id').equals(card.id).first())!
+    const logId = await recordReview({ ...prev, know_pile: 'know' }, 'flashcards', 'know', Date.now() - 500)
+    const log = (await db.reviewLogs.get(logId))!
+    expect(log).toMatchObject({ card_id: card.id, deck_id: deck.id, sub_index: prev.sub_index, mode: 'flashcards', rating: 'know' })
+    expect(log.duration_ms).toBeGreaterThanOrEqual(500)
+    expect((await db.cardStates.get(prev.key))!.know_pile).toBe('know')
+    expect((await db.decks.get(deck.id))!.last_studied_at).toBeTruthy()
+    await undoReview(prev, logId)
+    expect(await db.cardStates.get(prev.key)).toEqual(prev)
+    expect(await db.reviewLogs.get(logId)).toBeUndefined()
+  })
+})
+
+describe('bulk deleting cards', () => {
+  it('soft-deletes and restores without touching other cards', async () => {
+    const deck = await createDeck('D')
+    const [a, b] = [await addCard(deck.id, basic(1)), await addCard(deck.id, basic(2))]
+    await setCardsDeleted([a.id], true)
+    expect((await db.cards.get(a.id))!.deleted_at).toBeTruthy()
+    expect((await db.cards.get(b.id))!.deleted_at).toBeFalsy()
+    await setCardsDeleted([a.id], false)
+    expect((await db.cards.get(a.id))!.deleted_at).toBeNull()
+  })
+})
+
+describe('plural', () => {
+  it('uses the singular only for exactly one', () => {
+    expect([plural(0, 'card'), plural(1, 'card'), plural(2, 'copy', 'copies')]).toEqual(['0 cards', '1 card', '2 copies'])
+  })
 })

@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Layers, RotateCcw, Trash2 } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import { Empty, ICON, useToast } from '../components/ui'
+import { Layers, RotateCcw, Trash2 } from 'lucide-react'
+import { BackBar, Empty, ICON, useToast } from '../components/ui'
 import { TRASH_DAYS, deletedCards, destroyDeck, htmlToText, restoreCards, restoreDeck } from '../lib/db'
 import { useDecks } from '../lib/hooks'
+import { plural } from '../lib/plural'
 import type { Card } from '../lib/types'
 
 const daysLeft = (deletedAt: string) => Math.max(0, TRASH_DAYS - Math.floor((Date.now() - Date.parse(deletedAt)) / 86400_000))
@@ -20,17 +20,12 @@ export function Trash() {
 
   const restore = async (list: Card[]) => {
     await restoreCards(list.map((c) => c.id))
-    toast.show({ msg: `Restored ${list.length === 1 ? '1 card' : `${list.length} cards`} to ${titleOf(list[0].deck_id)}` })
+    toast.show({ msg: `Restored ${plural(list.length, 'card')} to ${titleOf(list[0].deck_id)}` })
   }
 
   return (
     <div className="page">
-      <div className="topbar">
-        <Link to="/" className="icon-btn" aria-label="Back to library">
-          <ArrowLeft size={ICON} />
-        </Link>
-        <h1>Trash</h1>
-      </div>
+      <BackBar title="Trash" />
       <p className="small muted">You can restore decks and cards for {TRASH_DAYS} days after deleting them.</p>
       {trashed.length === 0 && cards.length === 0 && <Empty icon={<Trash2 size={40} />} title="Trash is empty" />}
       {trashed.length > 0 && (

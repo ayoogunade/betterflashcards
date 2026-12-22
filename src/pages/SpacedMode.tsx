@@ -1,12 +1,12 @@
-import { CalendarCheck, Plus, Undo2, X } from 'lucide-react'
+import { CalendarCheck, Plus, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { StudyCard } from '../components/StudyCard'
-import { StudyOptions, StudyShell, emptyReason, useStudyActions } from '../components/StudyShell'
+import { DeckNotFound, NoCards, StudyOptions, StudyShell, useStudyActions } from '../components/StudyShell'
 import { TypeAnswer } from '../components/TypeAnswer'
 import { Empty } from '../components/ui'
-import { db, hardDelete, logReview, now } from '../lib/db'
+import { now, recordReview, undoReview } from '../lib/db'
 import { backHref, isFlipKey, studyStates, useAddedCards, useDeck, useGoneCards, useKeys } from '../lib/hooks'
 import { buildItem, speak } from '../lib/render'
 import { GRADES, GRADE_LABEL, formatInterval, isDue, newLeftToday, nextDue, preview, schedule, type Grade } from '../lib/srs'
@@ -120,15 +120,7 @@ export function SpacedMode() {
     busy.current = true
     try {
       const next: CardState = { ...st, srs: schedule(st.srs, grade, new Date(), settings), last_review: now(), updated_at: now() }
-      await db.cardStates.put(next)
-      const logId = await logReview({
-        card_id: st.card_id,
-        deck_id: st.deck_id,
-        sub_index: st.sub_index,
-        mode: 'spaced',
-        rating: RATING[grade],
-        duration_ms: Date.now() - shownAt.current,
-      })
+      const logId = await recordReview(next, 'spaced', RATING[grade], shownAt.current)
       setUndo((u) => [...u, { prev: st, logId }])
       setReviewed((n) => n + 1)
       pick(next, st.key)
@@ -140,8 +132,7 @@ export function SpacedMode() {
   const undoLast = async () => {
     const step = undo[undo.length - 1]
     if (!step) return
-    await db.cardStates.put(step.prev)
-    await hardDelete('reviewLogs', [step.logId])
+    await undoReview(step.prev, step.logId)
     setUndo((u) => u.slice(0, -1))
     setReviewed((n) => Math.max(0, n - 1))
     setCurrent(step.prev.key)
@@ -171,7 +162,7 @@ export function SpacedMode() {
   })
 
   if (data === undefined || !settings) return null
-  if (data === null) return <Empty icon={<X size={40} />} title="Deck not found" />
+  if (data === null) return <DeckNotFound />
   const { deck } = data
 
   const t = Date.now()
@@ -196,9 +187,7 @@ export function SpacedMode() {
       </div>
 
       {eligible.length === 0 ? (
-        <Empty icon={<X size={40} />} title={settings.starredOnly ? 'No starred cards' : 'No cards to study'}>
-          <p>{settings.starredOnly ? 'Turn off "Starred cards only" in Options.' : emptyReason(data)}</p>
-        </Empty>
+        <NoCards data={data} starredOnly={settings.starredOnly} />
       ) : done || !item ? (
         <Empty icon={<CalendarCheck size={44} />} title="All caught up">
           <p>

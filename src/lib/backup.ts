@@ -2,6 +2,7 @@
 // newest-wins rule as sync, so importing an old backup never overwrites newer work.
 
 import { SYNC_KINDS, addCard, createDeck, db, deckCards, isBlankCard, updateDeck, type SyncKind } from './db'
+import { plural } from './plural'
 import { apply, stampOf } from './sync'
 import type { Card, Deck } from './types'
 
@@ -64,9 +65,11 @@ export async function exportDeck(deck: Deck, withIds = false): Promise<SharedDec
   }
 }
 
+/** A deck's title, safe to use as a file name. */
+export const deckFileName = (deck: Pick<Deck, 'title'>) => (deck.title || 'deck').replace(/[^\w\- ]+/g, '').trim() || 'deck'
+
 export async function downloadDeck(deck: Deck) {
-  const name = (deck.title || 'deck').replace(/[^\w\- ]+/g, '').trim() || 'deck'
-  downloadFile(`${name}.bfdeck.json`, JSON.stringify(await exportDeck(deck)), 'application/json')
+  downloadFile(`${deckFileName(deck)}.bfdeck.json`, JSON.stringify(await exportDeck(deck)), 'application/json')
 }
 
 /** A shared deck always arrives as a new deck with fresh ids, so importing twice never clobbers anything. */
@@ -88,7 +91,7 @@ export async function importFile(text: string): Promise<string> {
   if (data.app === 'betterflashcards' && data.kind === 'deck' && data.deck) {
     const deck = await importDeck(data as SharedDeck)
     const n = data.cards?.length ?? 0
-    return `Added "${deck.title}" (${n} ${n === 1 ? 'card' : 'cards'})`
+    return `Added "${deck.title}" (${plural(n, 'card')})`
   }
   return `Imported ${await importBackup(text)} rows`
 }

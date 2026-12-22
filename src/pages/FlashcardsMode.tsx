@@ -1,11 +1,11 @@
-import { ChevronLeft, ChevronRight, RotateCcw, Undo2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RotateCcw, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { StudyCard } from '../components/StudyCard'
-import { StudyOptions, StudyShell, emptyReason, useStudyActions } from '../components/StudyShell'
+import { DeckNotFound, NoCards, StudyOptions, StudyShell, useStudyActions } from '../components/StudyShell'
 import { Empty } from '../components/ui'
-import { db, hardDelete, logReview, now } from '../lib/db'
+import { db, now, recordReview, undoReview } from '../lib/db'
 import { backHref, isFlipKey, studyStates, useAddedCards, useDeck, useGoneCards, useKeys } from '../lib/hooks'
 import { dropKeys, shuffled } from '../lib/learn'
 import { buildItem, speak } from '../lib/render'
@@ -93,15 +93,8 @@ export function FlashcardsMode() {
 
   const sortCard = async (know: boolean) => {
     if (!st || !order) return
-    await db.cardStates.put({ ...st, know_pile: know ? 'know' : 'dont_know', updated_at: now() })
-    const logId = await logReview({
-      card_id: st.card_id,
-      deck_id: st.deck_id,
-      sub_index: st.sub_index,
-      mode: 'flashcards',
-      rating: know ? 'know' : 'dont_know',
-      duration_ms: Date.now() - shownAt.current,
-    })
+    const pile = know ? 'know' : 'dont_know'
+    const logId = await recordReview({ ...st, know_pile: pile, updated_at: now() }, 'flashcards', pile, shownAt.current)
     setUndo((u) => [...u, { pos, prev: st, logId }])
     setPos((p) => p + 1)
     setFlipped(false)
@@ -110,8 +103,7 @@ export function FlashcardsMode() {
   const undoLast = async () => {
     const step = undo[undo.length - 1]
     if (!step) return
-    await db.cardStates.put(step.prev)
-    await hardDelete('reviewLogs', [step.logId])
+    await undoReview(step.prev, step.logId)
     setUndo((u) => u.slice(0, -1))
     setPos(step.pos)
     setFlipped(true)
@@ -158,7 +150,7 @@ export function FlashcardsMode() {
   })
 
   if (data === undefined || !order) return null
-  if (data === null) return <Empty icon={<X size={40} />} title="Deck not found" />
+  if (data === null) return <DeckNotFound />
   const { deck } = data
   const know = eligible.filter((s) => s.know_pile === 'know').length
   const dontKnow = eligible.filter((s) => s.know_pile === 'dont_know').length
@@ -189,9 +181,7 @@ export function FlashcardsMode() {
       )}
 
       {eligible.length === 0 ? (
-        <Empty icon={<X size={40} />} title={settings?.starredOnly ? 'No starred cards' : 'No cards to study'}>
-          <p>{settings?.starredOnly ? 'Turn off "Starred cards only" in Options.' : emptyReason(data)}</p>
-        </Empty>
+        <NoCards data={data} starredOnly={settings?.starredOnly} />
       ) : finished || !item ? (
         <Empty icon={<RotateCcw size={40} />} title={sorting ? 'All cards sorted' : 'End of deck'}>
           {sorting && (
