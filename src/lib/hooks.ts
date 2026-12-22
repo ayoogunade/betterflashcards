@@ -112,9 +112,28 @@ export function useDecks() {
     for (const c of cards) counts.set(c.deck_id, (counts.get(c.deck_id) ?? 0) + 1)
     // Skipped cards keep counting towards mastery, but aren't due today.
     const skipped = new Set(cards.filter(isSkipped).map((c) => c.id))
-    const due = (d: Deck) => dueCounts((byDeck.get(d.id) ?? []).filter((s) => !skipped.has(s.card_id)), d.settings.newPerDay, Date.now())
+    // Memoised: the library asks for each deck's counts several times per render, and once per comparison when sorting by due.
+    // Kept for a minute at most, so counts still tick over while the screen sits open.
+    let cache = new Map<string, ReturnType<typeof dueCounts>>()
+    let cachedAt = Date.now()
+    const due = (d: Deck) => {
+      const t = Date.now()
+      if (t - cachedAt > 60_000) {
+        cache = new Map()
+        cachedAt = t
+      }
+      const key = `${d.id}:${d.settings.newPerDay}`
+      let res = cache.get(key)
+      if (!res) cache.set(key, (res = dueCounts((byDeck.get(d.id) ?? []).filter((s) => !skipped.has(s.card_id)), d.settings.newPerDay, t)))
+      return res
+    }
     return { decks, byDeck, counts, cards, due }
   }, [])
+}
+
+/** Just the live decks, for pickers. Unlike useDecks it doesn't read every card, so it stays cheap while cards are being edited. */
+export function useLiveDecks() {
+  return useLiveQuery(async () => (await db.decks.toArray()).filter(alive), [])
 }
 
 export function useFolders() {

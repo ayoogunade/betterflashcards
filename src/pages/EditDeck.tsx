@@ -5,8 +5,8 @@ import { CardFields, CardPreview } from '../components/CardFields'
 import { DeckTextSheet } from '../components/DeckTextSheet'
 import { ImportSheet } from '../components/ImportSheet'
 import { ICON, Sheet, useToast } from '../components/ui'
-import { addCard, alive, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
-import { useDeck, useDecks, useKeys } from '../lib/hooks'
+import { addCard, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
+import { useDeck, useKeys, useLiveDecks } from '../lib/hooks'
 import type { Card } from '../lib/types'
 
 export function EditDeck() {
@@ -24,7 +24,7 @@ export function EditDeck() {
   /** Bulk select: null when off, otherwise the picked card ids. */
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [moving, setMoving] = useState(false)
-  const allDecks = useDecks()
+  const allDecks = useLiveDecks()
   useKeys((e) => {
     if (e.key !== 'Escape' || importing || moving || asText || !id) return
     if (picked) setPicked(null)
@@ -311,8 +311,8 @@ export function EditDeck() {
       {moving && (
         <Sheet title={`Move ${pickedIds.length} cards to`} onClose={() => setMoving(false)}>
           <div className="menu">
-            {(allDecks?.decks ?? [])
-              .filter((d) => alive(d) && d.id !== deck.id)
+            {(allDecks ?? [])
+              .filter((d) => d.id !== deck.id)
               .sort((a, b) => a.title.localeCompare(b.title))
               .map((d) => (
                 <button
