@@ -1,12 +1,27 @@
 import katex from 'katex'
+import 'katex/dist/katex.min.css'
 import { useSyncExternalStore } from 'react'
 import { renderCloze } from './cloze'
 import { htmlToText } from './db'
 import type { Card, CardState, Direction } from './types'
 
+/** KaTeX output by source HTML. Deck lists and study screens re-render the same cards on every change, and KaTeX is slow. */
+const mathCache = new Map<string, string>()
+const MATH_CACHE_MAX = 2000
+
 /** Render `$$...$$` and `$...$` with KaTeX. A single `$` needs non-space next to it, so "$5 and $10" is left alone. */
 export function renderMath(html: string): string {
   if (!html.includes('$')) return html
+  let out = mathCache.get(html)
+  if (out === undefined) {
+    out = renderMathUncached(html)
+    if (mathCache.size >= MATH_CACHE_MAX) mathCache.delete(mathCache.keys().next().value!)
+    mathCache.set(html, out)
+  }
+  return out
+}
+
+function renderMathUncached(html: string): string {
   const tex = (src: string, display: boolean) => {
     try {
       return katex.renderToString(decode(src), { displayMode: display, throwOnError: false })

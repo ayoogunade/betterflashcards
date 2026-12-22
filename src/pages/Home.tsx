@@ -55,18 +55,27 @@ export function Home() {
     [data],
   )
 
+  const searching = !!q.trim()
+  /** Cards as plain text, worked out once when a search starts rather than on every keystroke. */
+  const searchable = useMemo(() => {
+    if (!searching || !data) return []
+    const live = new Set(decks.map((d) => d.id))
+    return data.cards
+      .filter((c) => live.has(c.deck_id))
+      .map((c) => {
+        const front = htmlToText(c.front)
+        const back = htmlToText(c.back)
+        return { c, front, back, lower: `${front}\u0000${back}`.toLowerCase() }
+      })
+  }, [searching, data, decks])
+
   const results = useMemo(() => {
     const term = q.trim().toLowerCase()
     if (!term || !data) return null
     const deckHits = decks.filter((d) => d.title.toLowerCase().includes(term) || d.tags.some((t) => t.toLowerCase().includes(term)))
-    const live = new Set(decks.map((d) => d.id))
-    const cardHits = data.cards
-      .filter((c) => live.has(c.deck_id))
-      .map((c) => ({ c, front: htmlToText(c.front), back: htmlToText(c.back) }))
-      .filter(({ front, back }) => front.toLowerCase().includes(term) || back.toLowerCase().includes(term))
-      .slice(0, 50)
+    const cardHits = searchable.filter((s) => s.lower.includes(term)).slice(0, 50)
     return { deckHits, cardHits }
-  }, [q, data, decks])
+  }, [q, data, decks, searchable])
 
   const newDeck = async () => {
     const d = await createDeck()

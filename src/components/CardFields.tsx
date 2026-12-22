@@ -3,8 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeftRight, Check, Lightbulb, Link2, Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { hasCloze } from '../lib/cloze'
-import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
-import { useDecks } from '../lib/hooks'
+import { db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
+import { useLiveDecks } from '../lib/hooks'
 import { getPrefs, setPrefs } from '../lib/prefs'
 import { highlightClozeSource, renderMath } from '../lib/render'
 import type { Card, CardType } from '../lib/types'
@@ -248,7 +248,7 @@ export function EditCardSheet({ card, onClose, fresh, pickDeck, onAdded }: EditC
   const live = useLiveQuery(() => db.cards.bulkGet(ids), [ids])
   const cards = ids.map((id, i) => live?.[i] ?? (id === card.id ? card : undefined)).filter((c): c is Card => !!c && !c.deleted_at)
   const deckId = cards[0]?.deck_id ?? card.deck_id
-  const decks = useDecks()
+  const decks = useLiveDecks()
 
   const moveTo = async (to: string) => {
     await moveCards(ids, to)
@@ -301,8 +301,7 @@ export function EditCardSheet({ card, onClose, fresh, pickDeck, onAdded }: EditC
         <label className="row" style={{ marginBottom: 10, gap: 8 }}>
           <span className="side-label" style={{ margin: 0 }}>Deck</span>
           <select className="input grow" value={deckId} onChange={(e) => void moveTo(e.target.value)} aria-label="Deck for these cards">
-            {decks.decks
-              .filter(alive)
+            {[...decks]
               .sort((a, b) => a.title.localeCompare(b.title))
               .map((d) => (
                 <option key={d.id} value={d.id}>
