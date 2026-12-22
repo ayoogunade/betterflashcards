@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capForExam, dueCounts, formatInterval, newLeftToday, nextDue, preview, schedule, type QueueItem } from './srs'
+import { capForExam, dueCounts, examCutoff, formatInterval, newLeftToday, nextDue, preview, schedule, type QueueItem } from './srs'
 import { DEFAULT_DECK_SETTINGS } from './types'
 
 const S = DEFAULT_DECK_SETTINGS
@@ -105,5 +105,40 @@ describe('exam date', () => {
 
   it('ignores a missing date', () => {
     expect(capForExam(5, 1, null)).toBe(5)
+  })
+})
+
+describe('fixed intervals: lapses and states', () => {
+  it('Again on a review card counts a lapse and relearns; Again on a learning card does not', () => {
+    const review = schedule(null, 3, T0, FIXED)
+    expect(review.state).toBe(2)
+    const lapsed = schedule(review, 1, new Date(Date.parse(review.due)), FIXED)
+    expect([lapsed.lapses, lapsed.state, lapsed.reps]).toEqual([1, 3, 2])
+    const learning = schedule(null, 1, T0, FIXED)
+    expect([learning.lapses, learning.state]).toEqual([0, 1])
+    expect(schedule(learning, 1, T0, FIXED).lapses).toBe(0)
+  })
+})
+
+describe('due counts', () => {
+  it('buckets due now, later today and this week, and caps new cards by the daily limit', () => {
+    const now = new Date(2026, 10, 2, 10).getTime()
+    const due = (ms: number) => ({ srs: { ...schedule(null, 3, new Date(now - 30 * DAY), S), due: new Date(now + ms).toISOString() } })
+    const states = [due(-MIN), due(2 * 3600_000), due(3 * DAY), due(10 * DAY), { srs: null }, { srs: null }, { srs: null }]
+    expect(dueCounts(states, 2, now)).toEqual({ dueNow: 1, today: 2, thisWeek: 3, newToday: 2 })
+    expect(dueCounts(states, 10, now).newToday).toBe(3)
+  })
+})
+
+describe('exam date edge cases', () => {
+  it('ignores an unreadable date and caps only before the cutoff', () => {
+    expect(examCutoff('not a date')).toBeNull()
+    const cut = examCutoff('2026-11-10')!
+    expect(cut).toBe(new Date('2026-11-09T00:00').getTime())
+    expect(capForExam(cut + DAY, cut - DAY, '2026-11-10')).toBe(cut)
+    expect(capForExam(cut + DAY, cut + MIN, '2026-11-10')).toBe(cut + DAY)
+  })
+  it('formats intervals of a year or more', () => {
+    expect([formatInterval(365 * DAY), formatInterval(548 * DAY), formatInterval(59.6 * MIN)]).toEqual(['1y', '1.5y', '1h'])
   })
 })

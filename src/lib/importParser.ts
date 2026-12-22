@@ -164,14 +164,16 @@ export function planDeckText(cards: CardLike[], text: string): { steps: TextEdit
     else gapOld.push(i++)
   }
   flush()
-  // A card that moved and was edited looks removed + added; if the term still matches, keep the card.
+  // A card that moved (and maybe was edited) looks removed + added; if the term still matches, keep
+  // the card. When its text is unchanged too, only move it, so its formatting and images stay.
   for (const step of steps) {
     if (step.old !== undefined || !step.row) continue
     const at = removed.findIndex((k) => oldRows[k]?.front === step.row!.front)
     if (at < 0) continue
     step.old = removed.splice(at, 1)[0]
     added--
-    changed++
+    if (oldKeys[step.old] === key(step.row)) delete step.row
+    else changed++
   }
   return { steps, removed, changed, added }
 }

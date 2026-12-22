@@ -142,6 +142,14 @@ describe('import parser', () => {
     const cards = parseImport('a - 1\n\nb - 2', { termSep: 'custom', customTermSep: ' - ', rowSep: 'custom', customRowSep: '\\n\\n' })
     expect(cards.map((c) => [c.front, c.back])).toEqual([['a', '1'], ['b', '2']])
   })
+  it('keeps rows without a term separator, splits on the first one, and handles CRLF', () => {
+    const cards = parseImport('lonely\r\nk\tv\twith tab\r\n', { termSep: 'tab', rowSep: 'newline' })
+    expect(cards.map((c) => [c.front, c.back])).toEqual([['lonely', ''], ['k', 'v\twith tab']])
+  })
+  it('reads \\~ and \\* as literal characters, and nothing without a row separator', () => {
+    expect(parseImport('a \\~ b ~ 2\\*3 *', { termSep: 'tilde', rowSep: 'star' })).toEqual([{ type: 'basic', front: 'a ~ b', back: '2*3' }])
+    expect(parseImport('a,b', { termSep: 'comma', rowSep: 'custom', customRowSep: '' })).toEqual([])
+  })
   it('detects cloze rows', () => {
     const [c] = parseImport('{{Donald Trump}} was the 45th president', { termSep: 'tab', rowSep: 'newline' })
     expect(c.type).toBe('cloze')
@@ -208,6 +216,19 @@ describe('deck as ~ / * text', async () => {
   it('keeps a literal backslash before a separator', () => {
     const [one] = [b('C:\\~x', 'y')]
     expect(planDeckText([one], deckToText([one])).changed).toBe(0)
+  })
+  it('only moves a card whose row moved, keeping its formatting', () => {
+    const plan = planDeckText(cards, 'RAM ~ Memory *\nCPU ~ Processor *\nX ~ Y *')
+    expect(plan.steps).toEqual([{ old: 2 }, { old: 0 }, { old: 1, row: { type: 'basic', front: 'X', back: 'Y' } }])
+    expect(plan).toMatchObject({ changed: 1, added: 0, removed: [] })
+  })
+  it('keeps a card that moved and was edited, matched by its term', () => {
+    const plan = planDeckText(cards.slice(0, 2), 'a\\*b \\~ c ~ line 1\nline 2 *\nCPU ~ CPU chip *')
+    expect(plan.steps.map((s) => [s.old, s.row?.back])).toEqual([[1, undefined], [0, 'CPU chip']])
+    expect(plan).toMatchObject({ changed: 1, added: 0, removed: [] })
+  })
+  it('empty text removes every card', () => {
+    expect(planDeckText(cards, '')).toEqual({ steps: [], removed: [0, 1, 2], changed: 0, added: 0 })
   })
 })
 
