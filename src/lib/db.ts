@@ -246,7 +246,27 @@ export async function linkedCopies(card: Card): Promise<Card[]> {
   return cards.filter((c) => (c.deleted_at ?? null) === (card.deleted_at ?? null) && copyKey(c) === key)
 }
 
-export async function updateCard(id: string, patch: Partial<Card>) {
+/** Card edits still being written, so a cleanup can wait for them (see cardSaves). */
+const saving = new Set<Promise<void>>()
+
+export function updateCard(id: string, patch: Partial<Card>): Promise<void> {
+  const p = writeCard(id, patch)
+  const done = () => void saving.delete(p)
+  saving.add(p)
+  p.then(done, done)
+  return p
+}
+
+/**
+ * Resolves once every card edit already under way has landed, including ones started later in the
+ * same tick: leaving the editor runs its blank-card cleanup before the open card flushes its typing.
+ */
+export async function cardSaves() {
+  await Promise.resolve()
+  await Promise.allSettled([...saving])
+}
+
+async function writeCard(id: string, patch: Partial<Card>) {
   const before = await db.cards.get(id)
   const mirror = Object.fromEntries(Object.entries(patch).filter(([k]) => (MIRRORED as readonly string[]).includes(k))) as Partial<Card>
   const copies = before && Object.keys(mirror).length ? await linkedCopies(before) : []
@@ -352,6 +372,15 @@ export async function removeBlankCards(deckId: string) {
 export async function reorderCards(ids: string[]) {
   const t = now()
   await db.cards.bulkUpdate(ids.map((id, i) => ({ key: id, changes: { sort_order: i, updated_at: t } })))
+}
+
+/** `ids` with `dragId` moved to `targetId`'s place: after it when dragged down, before it when dragged up. */
+export function moveId(ids: string[], dragId: string, targetId: string): string[] {
+  const to = ids.indexOf(targetId)
+  if (dragId === targetId || to < 0 || !ids.includes(dragId)) return ids
+  const rest = ids.filter((x) => x !== dragId)
+  rest.splice(to, 0, dragId)
+  return rest
 }
 
 async function touchDeck(deckId: string) {

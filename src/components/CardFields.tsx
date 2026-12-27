@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeftRight, Check, Lightbulb, Link2, Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { hasCloze } from '../lib/cloze'
-import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
+import { alive, cardSaves, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
 import { useDecks } from '../lib/hooks'
 import { getPrefs, setPrefs } from '../lib/prefs'
 import { highlightClozeSource, renderMath } from '../lib/render'
@@ -284,6 +284,7 @@ export function EditCardSheet({ card, onClose, fresh, pickDeck, onAdded }: EditC
     // Let the open card's debounced save land before checking for empty new cards.
     setActive({ id: '', field: 'front' })
     await new Promise((r) => setTimeout(r, 100))
+    await cardSaves()
     const kept: string[] = []
     for (const id of created.current) {
       const c = await db.cards.get(id)
