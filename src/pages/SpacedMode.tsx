@@ -170,8 +170,9 @@ export function SpacedMode() {
     else if (e.key.toLowerCase() === 'z') void undoLast()
   })
 
-  if (data === undefined || !settings) return null
+  // Null first: a missing deck has no settings either.
   if (data === null) return <Empty icon={<X size={40} />} title="Deck not found" />
+  if (data === undefined || !settings) return null
   const { deck } = data
 
   const t = Date.now()

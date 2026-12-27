@@ -5,7 +5,7 @@ import { CardFields, CardPreview } from '../components/CardFields'
 import { DeckTextSheet } from '../components/DeckTextSheet'
 import { ImportSheet } from '../components/ImportSheet'
 import { ICON, Sheet, useToast } from '../components/ui'
-import { addCard, alive, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
+import { addCard, alive, cardSaves, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, moveId, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
 import { useDeck, useDecks, useKeys } from '../lib/hooks'
 import type { Card } from '../lib/types'
 
@@ -34,7 +34,8 @@ export function EditDeck() {
   // Cards left completely empty (an unused + or Add card) are removed when you leave the editor.
   useEffect(() => {
     return () => {
-      if (id) void removeBlankCards(id)
+      // After the open card's last typing lands, or a card typed just before leaving looks blank.
+      if (id) void cardSaves().then(() => removeBlankCards(id))
     }
   }, [id])
 
@@ -70,9 +71,7 @@ export function EditDeck() {
 
   const dropOn = async (targetId: string) => {
     if (!dragId || dragId === targetId) return
-    const ids = cards.map((c) => c.id).filter((x) => x !== dragId)
-    ids.splice(ids.indexOf(targetId), 0, dragId)
-    await reorderCards(ids)
+    await reorderCards(moveId(cards.map((c) => c.id), dragId, targetId))
   }
 
   const swapAll = async () => {

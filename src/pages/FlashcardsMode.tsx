@@ -157,8 +157,9 @@ export function FlashcardsMode() {
     else if (e.key.toLowerCase() === 'z') void undoLast()
   })
 
-  if (data === undefined || !order) return null
+  // Null first: a missing deck never builds an order.
   if (data === null) return <Empty icon={<X size={40} />} title="Deck not found" />
+  if (data === undefined || !order) return null
   const { deck } = data
   const know = eligible.filter((s) => s.know_pile === 'know').length
   const dontKnow = eligible.filter((s) => s.know_pile === 'dont_know').length
