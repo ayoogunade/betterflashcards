@@ -1,7 +1,7 @@
 // Manual JSON backup: every synced table in one file. Restoring merges with the same
 // newest-wins rule as sync, so importing an old backup never overwrites newer work.
 
-import { SYNC_KINDS, addCard, createDeck, db, deckCards, isBlankCard, updateDeck, type SyncKind } from './db'
+import { SYNC_KINDS, addCard, cardTx, createDeck, db, deckCards, isBlankCard, updateDeck, type SyncKind } from './db'
 import { apply, stampOf } from './sync'
 import type { Card, Deck } from './types'
 
@@ -70,16 +70,18 @@ export async function downloadDeck(deck: Deck) {
 }
 
 /** A shared deck always arrives as a new deck with fresh ids, so importing twice never clobbers anything. */
-export async function importDeck(data: SharedDeck): Promise<Deck> {
-  const deck = await createDeck(data.deck.title || 'Shared deck')
-  await updateDeck(deck.id, {
-    description: data.deck.description ?? '',
-    tags: data.deck.tags ?? [],
-    settings: { ...deck.settings, ...data.deck.settings },
+export function importDeck(data: SharedDeck): Promise<Deck> {
+  return cardTx(async () => {
+    const deck = await createDeck(data.deck.title || 'Shared deck')
+    await updateDeck(deck.id, {
+      description: data.deck.description ?? '',
+      tags: data.deck.tags ?? [],
+      settings: { ...deck.settings, ...data.deck.settings },
+    })
+    let order = 0
+    for (const c of data.cards ?? []) await addCard(deck.id, { type: c.type, front: c.front ?? '', back: c.back ?? '', hint: c.hint }, order++)
+    return deck
   })
-  let order = 0
-  for (const c of data.cards ?? []) await addCard(deck.id, { type: c.type, front: c.front ?? '', back: c.back ?? '', hint: c.hint }, order++)
-  return deck
 }
 
 /** Import either file this app writes: a full backup or one shared deck. */

@@ -75,6 +75,13 @@ export function uid(): string {
 
 export const now = () => new Date().toISOString()
 
+/**
+ * Run a multi-row card edit as one transaction. Live queries (the library loads every card) re-run
+ * once per transaction instead of once per row written, and a half-finished edit never shows.
+ * Nested calls join the outer transaction.
+ */
+export const cardTx = <T>(fn: () => Promise<T>): Promise<T> => db.transaction('rw', [db.decks, db.cards, db.cardStates, db.tombstones], fn)
+
 export const alive = <T extends { deleted_at?: string | null }>(row: T) => !row.deleted_at
 
 export function htmlToText(html: string): string {
@@ -170,24 +177,26 @@ export async function deckCards(deckId: string): Promise<Card[]> {
 }
 
 /** Copy decks' cards into a new deck (duplicate = one source, combine = several). */
-export async function copyIntoNewDeck(sourceIds: string[], title: string): Promise<Deck> {
-  const deck = await createDeck(title)
-  const sources = await db.decks.bulkGet(sourceIds)
-  const first = sources.find(Boolean)
-  if (first) {
-    await updateDeck(deck.id, {
-      settings: { ...first.settings },
-      tags: [...new Set(sources.flatMap((s) => s?.tags ?? []))],
-      folder_id: first.folder_id ?? null,
-    })
-  }
-  let order = 0
-  for (const id of sourceIds) {
-    for (const c of await deckCards(id)) {
-      await addCard(deck.id, { type: c.type, front: c.front, back: c.back, hint: c.hint, starred: c.starred }, order++)
+export function copyIntoNewDeck(sourceIds: string[], title: string): Promise<Deck> {
+  return cardTx(async () => {
+    const deck = await createDeck(title)
+    const sources = await db.decks.bulkGet(sourceIds)
+    const first = sources.find(Boolean)
+    if (first) {
+      await updateDeck(deck.id, {
+        settings: { ...first.settings },
+        tags: [...new Set(sources.flatMap((s) => s?.tags ?? []))],
+        folder_id: first.folder_id ?? null,
+      })
     }
-  }
-  return deck
+    let order = 0
+    for (const id of sourceIds) {
+      for (const c of await deckCards(id)) {
+        await addCard(deck.id, { type: c.type, front: c.front, back: c.back, hint: c.hint, starred: c.starred }, order++)
+      }
+    }
+    return deck
+  })
 }
 
 // ---- Cards ----
@@ -215,9 +224,11 @@ export async function addCard(
     updated_at: t,
     deleted_at: null,
   }
-  await db.cards.add(card)
-  await syncStates(card)
-  await touchDeck(deckId)
+  await cardTx(async () => {
+    await db.cards.add(card)
+    await syncStates(card)
+    await touchDeck(deckId)
+  })
   return card
 }
 
@@ -246,20 +257,22 @@ export async function linkedCopies(card: Card): Promise<Card[]> {
   return cards.filter((c) => (c.deleted_at ?? null) === (card.deleted_at ?? null) && copyKey(c) === key)
 }
 
-export async function updateCard(id: string, patch: Partial<Card>) {
-  const before = await db.cards.get(id)
-  const mirror = Object.fromEntries(Object.entries(patch).filter(([k]) => (MIRRORED as readonly string[]).includes(k))) as Partial<Card>
-  const copies = before && Object.keys(mirror).length ? await linkedCopies(before) : []
-  const t = now()
-  await db.cards.update(id, { ...patch, updated_at: t })
-  for (const c of copies) await db.cards.update(c.id, { ...mirror, updated_at: t })
-  for (const cid of [id, ...copies.map((c) => c.id)]) {
-    const card = await db.cards.get(cid)
-    if (card) {
-      await syncStates(card)
-      await touchDeck(card.deck_id)
+export function updateCard(id: string, patch: Partial<Card>) {
+  return cardTx(async () => {
+    const before = await db.cards.get(id)
+    const mirror = Object.fromEntries(Object.entries(patch).filter(([k]) => (MIRRORED as readonly string[]).includes(k))) as Partial<Card>
+    const copies = before && Object.keys(mirror).length ? await linkedCopies(before) : []
+    const t = now()
+    await db.cards.update(id, { ...patch, updated_at: t })
+    for (const c of copies) await db.cards.update(c.id, { ...mirror, updated_at: t })
+    for (const cid of [id, ...copies.map((c) => c.id)]) {
+      const card = await db.cards.get(cid)
+      if (card) {
+        await syncStates(card)
+        await touchDeck(card.deck_id)
+      }
     }
-  }
+  })
 }
 
 export async function deleteCard(id: string) {
@@ -275,12 +288,14 @@ export async function deletedCards(): Promise<Card[]> {
     .sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!) || a.sort_order - b.sort_order)
 }
 
-export async function restoreCards(ids: string[]) {
-  for (const id of ids) await updateCard(id, { deleted_at: null })
+export function restoreCards(ids: string[]) {
+  return cardTx(async () => {
+    for (const id of ids) await updateCard(id, { deleted_at: null })
+  })
 }
 
 export async function importCards(deckId: string, parsed: ParsedCard[], replace: boolean) {
-  await db.transaction('rw', [db.cards, db.cardStates, db.decks, db.tombstones], async () => {
+  await cardTx(async () => {
     if (replace) {
       const t = now()
       const old = await deckCards(deckId)
@@ -301,7 +316,7 @@ export async function importCards(deckId: string, parsed: ParsedCard[], replace:
  */
 export async function applyDeckText(deckId: string, cards: Card[], plan: ReturnType<typeof planDeckText>) {
   const t = now()
-  await db.transaction('rw', [db.cards, db.cardStates, db.decks, db.tombstones], async () => {
+  await cardTx(async () => {
     for (const [i, step] of plan.steps.entries()) {
       const card = step.old === undefined ? undefined : cards[step.old]
       const row = step.row
@@ -314,12 +329,14 @@ export async function applyDeckText(deckId: string, cards: Card[], plan: ReturnT
 }
 
 /** Add a blank card at `index` (0 = first), shifting the cards after it down. */
-export async function insertCardAt(deckId: string, index: number): Promise<Card> {
-  const ids = (await deckCards(deckId)).map((c) => c.id)
-  const card = await addCard(deckId, { type: 'basic', front: '', back: '' })
-  ids.splice(index, 0, card.id)
-  await reorderCards(ids)
-  return card
+export function insertCardAt(deckId: string, index: number): Promise<Card> {
+  return cardTx(async () => {
+    const ids = (await deckCards(deckId)).map((c) => c.id)
+    const card = await addCard(deckId, { type: 'basic', front: '', back: '' })
+    ids.splice(index, 0, card.id)
+    await reorderCards(ids)
+    return card
+  })
 }
 
 /** Move cards (with their study progress) to the end of another deck. */
@@ -414,13 +431,18 @@ export async function renameFolder(id: string, name: string) {
 
 /** Delete a folder; its decks move out of it. Returns an undo. */
 export async function deleteFolder(id: string): Promise<() => Promise<void>> {
+  // One transaction each way, so the library redraws once rather than once per deck.
+  const tx = (fn: () => Promise<void>) => db.transaction('rw', db.folders, db.decks, fn)
   const decks = await db.decks.where('folder_id').equals(id).toArray()
-  for (const d of decks) await updateDeck(d.id, { folder_id: null })
-  await db.folders.update(id, { deleted_at: now(), updated_at: now() })
-  return async () => {
-    await db.folders.update(id, { deleted_at: null, updated_at: now() })
-    for (const d of decks) await updateDeck(d.id, { folder_id: id })
-  }
+  await tx(async () => {
+    for (const d of decks) await updateDeck(d.id, { folder_id: null })
+    await db.folders.update(id, { deleted_at: now(), updated_at: now() })
+  })
+  return () =>
+    tx(async () => {
+      await db.folders.update(id, { deleted_at: null, updated_at: now() })
+      for (const d of decks) await updateDeck(d.id, { folder_id: id })
+    })
 }
 
 // ---- Persistence ----
