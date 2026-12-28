@@ -5,6 +5,7 @@ import { ICON, MasteryBar, StatGrid } from '../components/ui'
 import { alive } from '../lib/db'
 import { useDecks } from '../lib/hooks'
 import { masteryPercent } from '../lib/learn'
+import { deckTitle } from '../lib/types'
 
 /** Activity across every deck: heatmap, streak, status totals, and each deck's mastery and due counts. */
 export function Stats() {
@@ -47,7 +48,7 @@ export function Stats() {
             return (
               <Link key={d.id} to={`/deck/${d.id}`} className="list-item" style={{ display: 'block' }}>
                 <div className="row">
-                  <span className="grow truncate" style={{ fontWeight: 600 }}>{d.title || 'Untitled deck'}</span>
+                  <span className="grow truncate" style={{ fontWeight: 600 }}>{deckTitle(d)}</span>
                   <span className="small muted">{masteryPercent(states.map((s) => s.status))}%</span>
                 </div>
                 <div style={{ margin: '6px 0' }}>

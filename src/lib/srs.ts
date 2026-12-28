@@ -115,7 +115,6 @@ export function formatInterval(ms: number): string {
   return `${(d / 365).toFixed(1).replace(/\.0$/, '')}y`
 }
 
-export const isNew = (st: Pick<CardState, 'srs'>) => !st.srs
 export const isDue = (st: Pick<CardState, 'srs'>, now: number) => !!st.srs && Date.parse(st.srs.due) <= now
 
 export function startOfDay(now: number): number {

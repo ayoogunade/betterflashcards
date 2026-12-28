@@ -1,11 +1,11 @@
 import { Copy, FileDown, FileText, Share2, Folder, FolderPlus, Pin, PinOff, RotateCcw, Tag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { downloadDeck, downloadFile } from '../lib/backup'
-import { copyIntoNewDeck, createFolder, deckCards, isBlankCard, resetProgress, trashDeck, updateDeck } from '../lib/db'
+import { deckFileName, downloadDeck, downloadFile } from '../lib/backup'
+import { copyIntoNewDeck, createFolder, deckCards, isBlankCard, resetProgress, restoreDeck, trashDeck, updateDeck } from '../lib/db'
 import { exportTsv } from '../lib/importParser'
 import { useFolders } from '../lib/hooks'
-import type { Card, Deck } from '../lib/types'
+import { deckTitle, type Card, type Deck } from '../lib/types'
 import { DeckTextSheet } from './DeckTextSheet'
 import { ICON, Sheet } from './ui'
 
@@ -79,7 +79,7 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
     )
 
   return (
-    <Sheet title={deck.title || 'Untitled deck'} onClose={onClose}>
+    <Sheet title={deckTitle(deck)} onClose={onClose}>
       <div className="menu">
         <button onClick={() => updateDeck(deck.id, { pinned: !deck.pinned }).then(() => done(deck.pinned ? 'Unpinned' : 'Pinned'))}>
           {deck.pinned ? <PinOff size={ICON} /> : <Pin size={ICON} />} {deck.pinned ? 'Unpin' : 'Pin'}
@@ -104,8 +104,7 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
         </button>
         <button
           onClick={async () => {
-            const name = (deck.title || 'deck').replace(/[^\w\- ]+/g, '').trim() || 'deck'
-            downloadFile(`${name}.txt`, exportTsv(await deckCards(deck.id)), 'text/tab-separated-values')
+            downloadFile(`${deckFileName(deck)}.txt`, exportTsv(await deckCards(deck.id)), 'text/tab-separated-values')
             done('Exported for Anki or Quizlet')
           }}
         >
@@ -133,7 +132,7 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
           className="btn-danger"
           onClick={async () => {
             await trashDeck(deck.id)
-            done('Moved to Trash', () => updateDeck(deck.id, { deleted_at: null }))
+            done('Moved to Trash', () => restoreDeck(deck.id))
           }}
         >
           <Trash2 size={ICON} /> Move to Trash

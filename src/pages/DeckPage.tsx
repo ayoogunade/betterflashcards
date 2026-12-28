@@ -5,12 +5,12 @@ import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { DeckMenu } from '../components/DeckMenu'
 import { Heatmap, useActivity } from '../components/Heatmap'
 import { Empty, ICON, MasteryBar, StatGrid, StatusBadge, useToast } from '../components/ui'
-import { addCard, isBlankCard, isSkipped, updateCard } from '../lib/db'
+import { DAY_MS, addBlankCard, isBlankCard, isSkipped, updateCard } from '../lib/db'
 import { studyStates, useDeck, useKeepScroll, useKeys } from '../lib/hooks'
 import { LEECH_AT, isLeech, masteryPercent, matchesFilter, type CardFilter } from '../lib/learn'
 import { dueCounts, examCutoff } from '../lib/srs'
 import { highlightClozeSource, renderMath } from '../lib/render'
-import type { Card, Status } from '../lib/types'
+import { deckTitle, type Card, type Status } from '../lib/types'
 
 export function DeckPage() {
   const { id } = useParams()
@@ -25,7 +25,7 @@ export function DeckPage() {
 
   /** Quick add: a blank card in a sheet, without opening the full editor. Left blank, it's removed on close. */
   const quickAdd = async () => {
-    if (data) setEditing({ card: await addCard(data.deck.id, { type: 'basic', front: '', back: '' }), fresh: true })
+    if (data) setEditing({ card: await addBlankCard(data.deck.id), fresh: true })
   }
 
   useKeys((e) => {
@@ -54,7 +54,7 @@ export function DeckPage() {
   const statuses = states.map((s) => s.status)
   const due = dueCounts(studyStates(data, false), deck.settings.newPerDay, Date.now())
   const exam = examCutoff(deck.settings.examDate)
-  const examDays = exam === null ? null : Math.ceil((exam + 86_400_000 - Date.now()) / 86_400_000)
+  const examDays = exam === null ? null : Math.ceil((exam + DAY_MS - Date.now()) / DAY_MS)
   const suspended = cards.filter((c) => c.suspended).length
   const statesByCard = new Map<string, Status[]>()
   for (const s of states) statesByCard.set(s.card_id, [...(statesByCard.get(s.card_id) ?? []), s.status])
@@ -72,7 +72,7 @@ export function DeckPage() {
         <Link to="/" className="icon-btn" aria-label="Back to library">
           <ArrowLeft size={ICON} />
         </Link>
-        <h1 className="truncate">{deck.title || 'Untitled deck'}</h1>
+        <h1 className="truncate">{deckTitle(deck)}</h1>
         <Link to={`/deck/${deck.id}/edit`} className="btn">
           <Pencil size={16} /> Edit
         </Link>

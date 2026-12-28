@@ -5,9 +5,9 @@ import { CardFields, CardPreview } from '../components/CardFields'
 import { DeckTextSheet } from '../components/DeckTextSheet'
 import { ImportSheet } from '../components/ImportSheet'
 import { ICON, Sheet, useToast } from '../components/ui'
-import { addCard, alive, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, updateCard, updateDeck } from '../lib/db'
+import { addBlankCard, alive, db, deleteCard, htmlToText, insertCardAt, isBlankCard, moveCards, now, removeBlankCards, reorderCards, restoreCards, updateCard, updateDeck } from '../lib/db'
 import { useDeck, useDecks, useKeys } from '../lib/hooks'
-import type { Card } from '../lib/types'
+import { UNTITLED_DECK, deckTitle, type Card } from '../lib/types'
 
 export function EditDeck() {
   const { id } = useParams()
@@ -43,7 +43,7 @@ export function EditDeck() {
   useEffect(() => {
     if (data && !seeded.current) {
       seeded.current = true
-      if (data.cards.length === 0) void addCard(data.deck.id, { type: 'basic', front: '', back: '' }).then((c) => setActive({ id: c.id, field: 'front' }))
+      if (data.cards.length === 0) void addBlankCard(data.deck.id).then((c) => setActive({ id: c.id, field: 'front' }))
     }
   }, [data])
 
@@ -54,7 +54,7 @@ export function EditDeck() {
   const shown = term ? cards.filter((c) => (htmlToText(c.front) + ' ' + htmlToText(c.back)).toLowerCase().includes(term)) : cards
 
   const newCard = async () => {
-    const c = await addCard(deck.id, { type: 'basic', front: '', back: '' })
+    const c = await addBlankCard(deck.id)
     setActive({ id: c.id, field: 'front' })
     setTimeout(() => listEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50)
   }
@@ -111,7 +111,7 @@ export function EditDeck() {
   const remove = async (c: Card) => {
     await deleteCard(c.id)
     if (active?.id === c.id) setActive(null)
-    toast.show({ msg: 'Card deleted', action: { label: 'Undo', run: () => updateCard(c.id, { deleted_at: null }) } })
+    toast.show({ msg: 'Card deleted', action: { label: 'Undo', run: () => restoreCards([c.id]) } })
   }
 
   return (
@@ -144,8 +144,8 @@ export function EditDeck() {
       <input
         className="input title-input"
         placeholder="Deck title"
-        defaultValue={deck.title === 'Untitled deck' ? '' : deck.title}
-        onChange={(e) => updateDeck(deck.id, { title: e.target.value.trim() || 'Untitled deck' })}
+        defaultValue={deck.title === UNTITLED_DECK ? '' : deck.title}
+        onChange={(e) => updateDeck(deck.id, { title: e.target.value.trim() || UNTITLED_DECK })}
         aria-label="Deck title"
       />
       <input
@@ -324,7 +324,7 @@ export function EditDeck() {
                     toast.show({ msg: `Moved ${pickedIds.length} cards to ${d.title}` })
                   }}
                 >
-                  <FolderInput size={ICON} /> {d.title || 'Untitled deck'}
+                  <FolderInput size={ICON} /> {deckTitle(d)}
                 </button>
               ))}
           </div>

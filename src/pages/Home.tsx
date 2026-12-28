@@ -10,10 +10,10 @@ import { EditCardSheet } from '../components/LazyEditCardSheet'
 import { SyncBadge } from '../components/SyncBadge'
 import { Empty, ICON, Sheet, useToast } from '../components/ui'
 import { DECK_SORTS, DEFAULT_DECK_SORT, sortDecks } from '../lib/deckSort'
-import { addCard, alive, copyIntoNewDeck, createDeck, createFolder, deleteFolder, htmlToText, renameFolder, updateDeck } from '../lib/db'
+import { addBlankCard, alive, copyIntoNewDeck, createDeck, createFolder, deleteFolder, htmlToText, renameFolder, updateDeck } from '../lib/db'
 import { useDecks, useFolders, useKeepScroll, useKeys } from '../lib/hooks'
 import { getPrefs, setPrefs, usePrefs } from '../lib/prefs'
-import type { Card, Deck, Folder as FolderRow } from '../lib/types'
+import { deckTitle, type Card, type Deck, type Folder as FolderRow } from '../lib/types'
 
 /** Kept while the app is open, so going back from a search result returns to the results. */
 let lastQuery = ''
@@ -76,7 +76,7 @@ export function Home() {
   /** Add a card to any deck without opening it: starts in the deck used last, with a picker in the sheet. */
   const quickAdd = async () => {
     const deck = decks.find((d) => d.id === getPrefs().lastDeck) ?? decks[0]
-    if (deck) setEditing({ card: await addCard(deck.id, { type: 'basic', front: '', back: '' }), fresh: true })
+    if (deck) setEditing({ card: await addBlankCard(deck.id), fresh: true })
   }
 
   useKeys((e) => {
@@ -246,7 +246,7 @@ export function Home() {
                 {dueDecks.map((d) => (
                   <Link key={d.id} className="list-item" to={`/deck/${d.id}/spaced`}>
                     <CalendarClock size={ICON} style={{ color: 'var(--st-learning)' }} />
-                    <span className="grow truncate" style={{ fontWeight: 600 }}>{d.title || 'Untitled deck'}</span>
+                    <span className="grow truncate" style={{ fontWeight: 600 }}>{deckTitle(d)}</span>
                     <span className="count-pill">{dueOf(d)}</span>
                   </Link>
                 ))}

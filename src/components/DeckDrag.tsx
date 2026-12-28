@@ -1,6 +1,6 @@
 import { Layers } from 'lucide-react'
 import { useEffect, useRef, useState, type HTMLAttributes, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Deck } from '../lib/types'
+import { deckTitle, type Deck } from '../lib/types'
 
 /** Drop zone key for "no folder". Folder zones use the folder id. */
 export const NO_FOLDER = ''
@@ -109,7 +109,7 @@ export function useDeckDrag(onDrop: (deck: Deck, folderId: string | null) => voi
 
   const ghost = drag && (
     <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>
-      <Layers size={16} /> <span className="truncate">{drag.deck.title || 'Untitled deck'}</span>
+      <Layers size={16} /> <span className="truncate">{deckTitle(drag.deck)}</span>
     </div>
   )
 

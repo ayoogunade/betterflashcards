@@ -2,11 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeft, Layers, RotateCcw, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Empty, ICON, useToast } from '../components/ui'
-import { TRASH_DAYS, deletedCards, destroyDeck, htmlToText, restoreCards, restoreDeck } from '../lib/db'
+import { DAY_MS, TRASH_DAYS, deletedCards, destroyDeck, htmlToText, restoreCards, restoreDeck } from '../lib/db'
 import { useDecks } from '../lib/hooks'
-import type { Card } from '../lib/types'
+import { UNTITLED_DECK, deckTitle, type Card } from '../lib/types'
 
-const daysLeft = (deletedAt: string) => Math.max(0, TRASH_DAYS - Math.floor((Date.now() - Date.parse(deletedAt)) / 86400_000))
+const daysLeft = (deletedAt: string) => Math.max(0, TRASH_DAYS - Math.floor((Date.now() - Date.parse(deletedAt)) / DAY_MS))
 
 export function Trash() {
   const data = useDecks()
@@ -16,7 +16,7 @@ export function Trash() {
   const trashed = data.decks.filter((d) => d.deleted_at).sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!))
   const byDeck = new Map<string, Card[]>()
   for (const c of cards) byDeck.set(c.deck_id, [...(byDeck.get(c.deck_id) ?? []), c])
-  const titleOf = (id: string) => data.decks.find((d) => d.id === id)?.title || 'Untitled deck'
+  const titleOf = (id: string) => data.decks.find((d) => d.id === id)?.title || UNTITLED_DECK
 
   const restore = async (list: Card[]) => {
     await restoreCards(list.map((c) => c.id))
@@ -43,7 +43,7 @@ export function Trash() {
                   <Layers size={ICON} />
                 </div>
                 <div className="grow">
-                  <div style={{ fontWeight: 600 }}>{d.title || 'Untitled deck'}</div>
+                  <div style={{ fontWeight: 600 }}>{deckTitle(d)}</div>
                   <div className="small muted">
                     {data.counts.get(d.id) ?? 0} cards · {daysLeft(d.deleted_at!)} days left
                   </div>

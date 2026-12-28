@@ -7,7 +7,7 @@ import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopi
 import { useDecks } from '../lib/hooks'
 import { getPrefs, setPrefs } from '../lib/prefs'
 import { highlightClozeSource, renderMath } from '../lib/render'
-import type { Card, CardType } from '../lib/types'
+import { deckTitle, type Card, type CardType } from '../lib/types'
 import { EditorToolbar, RichEditor } from './RichEditor'
 import { Seg, Sheet } from './ui'
 
@@ -306,7 +306,7 @@ export function EditCardSheet({ card, onClose, fresh, pickDeck, onAdded }: EditC
               .sort((a, b) => a.title.localeCompare(b.title))
               .map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.title || 'Untitled deck'}
+                  {deckTitle(d)}
                 </option>
               ))}
           </select>

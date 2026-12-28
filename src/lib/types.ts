@@ -50,6 +50,11 @@ export interface DeckSettings {
   typeAnswer?: boolean
 }
 
+export const UNTITLED_DECK = 'Untitled deck'
+
+/** What a deck is called on screen: its title, or the stand-in for an empty one. */
+export const deckTitle = (d: Pick<Deck, 'title'>) => d.title || UNTITLED_DECK
+
 export const DEFAULT_DECK_SETTINGS: DeckSettings = {
   roundSize: 7,
   direction: 'def-term',

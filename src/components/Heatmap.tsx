@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef } from 'react'
-import { db } from '../lib/db'
+import { DAY_MS, db } from '../lib/db'
 import { countByDay, dayKey, heatmapWeeks, streak } from '../lib/stats'
 
 const WEEKS = 26
@@ -8,7 +8,7 @@ const WEEKS = 26
 /** Reviews per day from every study mode, for one deck or all of them. */
 export function useActivity(deckId?: string) {
   return useLiveQuery(async () => {
-    const since = new Date(Date.now() - (WEEKS * 7 + 7) * 86_400_000).toISOString()
+    const since = new Date(Date.now() - (WEEKS * 7 + 7) * DAY_MS).toISOString()
     const logs = deckId
       ? (await db.reviewLogs.where('deck_id').equals(deckId).toArray()).filter((l) => l.reviewed_at > since)
       : await db.reviewLogs.where('reviewed_at').above(since).toArray()
