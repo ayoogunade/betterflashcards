@@ -6,6 +6,7 @@ import { Empty, ICON } from '../components/ui'
 import { db } from '../lib/db'
 import { setPrefs, usePrefs } from '../lib/prefs'
 import { applyShare, fetchShare, folderIdFor, type SharedFolder } from '../lib/share'
+import { deckTitle } from '../lib/types'
 
 /** Where a shared folder link opens: preview it, then add it to the library (it then follows the owner's edits). */
 export function SharedFolderPage() {
@@ -107,7 +108,7 @@ export function SharedFolderPage() {
                 <Layers size={ICON} />
               </div>
               <div className="grow" style={{ minWidth: 0 }}>
-                <div className="truncate" style={{ fontWeight: 600 }}>{d.deck.title || 'Untitled deck'}</div>
+                <div className="truncate" style={{ fontWeight: 600 }}>{deckTitle(d.deck)}</div>
                 <div className="small muted">{d.cards.length} cards</div>
               </div>
             </div>

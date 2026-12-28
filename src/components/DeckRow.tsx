@@ -2,7 +2,7 @@ import { Check, Layers, MoreHorizontal, Pin } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
 import { masteryPercent } from '../lib/learn'
-import type { CardState, Deck } from '../lib/types'
+import { deckTitle, type CardState, type Deck } from '../lib/types'
 import { ICON, MasteryBar } from './ui'
 
 interface Props {
@@ -28,7 +28,7 @@ export function DeckRow({ deck, count, states, onMenu, selecting, selected, onTo
       </div>
       <div className="grow">
         <div className="row" style={{ gap: 6 }}>
-          <span className="truncate" style={{ fontWeight: 600 }}>{deck.title || 'Untitled deck'}</span>
+          <span className="truncate" style={{ fontWeight: 600 }}>{deckTitle(deck)}</span>
           {deck.pinned && <Pin size={14} className="muted" aria-label="Pinned" />}
         </div>
         <div className="row small muted" style={{ gap: 10, marginTop: 4 }}>

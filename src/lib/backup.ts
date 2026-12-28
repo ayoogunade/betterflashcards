@@ -64,9 +64,11 @@ export async function exportDeck(deck: Deck, withIds = false): Promise<SharedDec
   }
 }
 
+/** A deck's title made safe to use as a file name. */
+export const deckFileName = (deck: Pick<Deck, 'title'>) => (deck.title || 'deck').replace(/[^\w\- ]+/g, '').trim() || 'deck'
+
 export async function downloadDeck(deck: Deck) {
-  const name = (deck.title || 'deck').replace(/[^\w\- ]+/g, '').trim() || 'deck'
-  downloadFile(`${name}.bfdeck.json`, JSON.stringify(await exportDeck(deck)), 'application/json')
+  downloadFile(`${deckFileName(deck)}.bfdeck.json`, JSON.stringify(await exportDeck(deck)), 'application/json')
 }
 
 /** A shared deck always arrives as a new deck with fresh ids, so importing twice never clobbers anything. */

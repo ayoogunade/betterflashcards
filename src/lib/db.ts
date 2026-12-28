@@ -4,6 +4,7 @@ import { textToHtml, type ParsedCard, type planDeckText } from './importParser'
 import { clearRounds, getPrefs } from './prefs'
 import {
   DEFAULT_DECK_SETTINGS,
+  UNTITLED_DECK,
   type Card,
   type CardState,
   type Deck,
@@ -115,7 +116,7 @@ export async function decksInGroup(key: string): Promise<string[]> {
 
 // ---- Decks ----
 
-export async function createDeck(title = 'Untitled deck', folder_id: string | null = null): Promise<Deck> {
+export async function createDeck(title = UNTITLED_DECK, folder_id: string | null = null): Promise<Deck> {
   const t = now()
   const deck: Deck = {
     id: uid(),
@@ -149,17 +150,24 @@ export async function restoreDeck(id: string) {
 /** Permanent delete (from Trash, or 30 days after trashing). */
 export async function destroyDeck(id: string) {
   await db.transaction('rw', [db.decks, db.cards, db.cardStates, db.reviewLogs, db.tombstones], async () => {
-    await hardDelete('cards', (await db.cards.where('deck_id').equals(id).primaryKeys()) as string[])
-    await hardDelete('cardStates', (await db.cardStates.where('deck_id').equals(id).primaryKeys()) as string[])
-    await hardDelete('reviewLogs', (await db.reviewLogs.where('deck_id').equals(id).primaryKeys()) as string[])
+    for (const kind of ['cards', 'cardStates', 'reviewLogs'] as const) await hardDeleteInDeck(kind, id)
     await hardDelete('decks', [id])
   })
 }
 
+/** Permanently delete every row of one kind that belongs to a deck. */
+async function hardDeleteInDeck(kind: 'cards' | 'cardStates' | 'reviewLogs', deckId: string) {
+  await hardDelete(kind, (await db.table(kind).where('deck_id').equals(deckId).primaryKeys()) as string[])
+}
+
+export const DAY_MS = 86_400_000
 export const TRASH_DAYS = 30
 
+/** Anything deleted before this time (ms) has been in Trash for good. */
+const trashCutoff = () => Date.now() - TRASH_DAYS * DAY_MS
+
 export async function purgeTrash() {
-  const cutoff = Date.now() - TRASH_DAYS * 86400_000
+  const cutoff = trashCutoff()
   const old = (await db.decks.toArray()).filter((d) => d.deleted_at && Date.parse(d.deleted_at) < cutoff)
   for (const d of old) await destroyDeck(d.id)
 }
@@ -167,6 +175,12 @@ export async function purgeTrash() {
 export async function deckCards(deckId: string): Promise<Card[]> {
   const cards = await db.cards.where('deck_id').equals(deckId).toArray()
   return cards.filter(alive).sort((a, b) => a.sort_order - b.sort_order)
+}
+
+/** The sort_order that puts a card after a deck's last one. */
+async function nextOrder(deckId: string): Promise<number> {
+  const cards = await deckCards(deckId)
+  return cards.length ? cards[cards.length - 1].sort_order + 1 : 0
 }
 
 /** Copy decks' cards into a new deck (duplicate = one source, combine = several). */
@@ -197,10 +211,7 @@ export async function addCard(
   data: Pick<Card, 'type' | 'front' | 'back'> & Partial<Pick<Card, 'hint' | 'starred'>>,
   sort_order?: number,
 ): Promise<Card> {
-  if (sort_order === undefined) {
-    const cards = await deckCards(deckId)
-    sort_order = cards.length ? cards[cards.length - 1].sort_order + 1 : 0
-  }
+  sort_order ??= await nextOrder(deckId)
   const t = now()
   const card: Card = {
     id: uid(),
@@ -220,6 +231,9 @@ export async function addCard(
   await touchDeck(deckId)
   return card
 }
+
+/** An empty basic card at the end of a deck, ready to fill in. */
+export const addBlankCard = (deckId: string) => addCard(deckId, { type: 'basic', front: '', back: '' })
 
 /** Fields an edit carries over to a card's copies. Study progress, deck and order stay per copy. */
 const MIRRORED = ['type', 'front', 'back', 'hint', 'starred', 'suspended', 'deleted_at'] as const
@@ -268,7 +282,7 @@ export async function deleteCard(id: string) {
 
 /** Cards deleted in the last 30 days from decks that still exist, newest first. */
 export async function deletedCards(): Promise<Card[]> {
-  const cutoff = Date.now() - TRASH_DAYS * 86400_000
+  const cutoff = trashCutoff()
   const live = new Set((await db.decks.toArray()).filter(alive).map((d) => d.id))
   return (await db.cards.toArray())
     .filter((c) => c.deleted_at && Date.parse(c.deleted_at) >= cutoff && live.has(c.deck_id) && !isBlankCard(c))
@@ -279,19 +293,23 @@ export async function restoreCards(ids: string[]) {
   for (const id of ids) await updateCard(id, { deleted_at: null })
 }
 
+/** A parsed text row as card fields. */
+const rowFields = (row: ParsedCard): Pick<Card, 'type' | 'front' | 'back'> => ({
+  type: row.type,
+  front: textToHtml(row.front),
+  back: row.back ? textToHtml(row.back) : '',
+})
+
 export async function importCards(deckId: string, parsed: ParsedCard[], replace: boolean) {
   await db.transaction('rw', [db.cards, db.cardStates, db.decks, db.tombstones], async () => {
     if (replace) {
       const t = now()
       const old = await deckCards(deckId)
       await db.cards.bulkUpdate(old.map((c) => ({ key: c.id, changes: { deleted_at: t, updated_at: t } })))
-      await hardDelete('cardStates', (await db.cardStates.where('deck_id').equals(deckId).primaryKeys()) as string[])
+      await hardDeleteInDeck('cardStates', deckId)
     }
-    const existing = replace ? [] : await deckCards(deckId)
-    let order = existing.length ? existing[existing.length - 1].sort_order + 1 : 0
-    for (const p of parsed) {
-      await addCard(deckId, { type: p.type, front: textToHtml(p.front), back: p.back ? textToHtml(p.back) : '' }, order++)
-    }
+    let order = replace ? 0 : await nextOrder(deckId)
+    for (const p of parsed) await addCard(deckId, rowFields(p), order++)
   })
 }
 
@@ -305,8 +323,8 @@ export async function applyDeckText(deckId: string, cards: Card[], plan: ReturnT
     for (const [i, step] of plan.steps.entries()) {
       const card = step.old === undefined ? undefined : cards[step.old]
       const row = step.row
-      if (card && row) await updateCard(card.id, { type: row.type, front: textToHtml(row.front), back: row.back ? textToHtml(row.back) : '', sort_order: i })
-      else if (row) await addCard(deckId, { type: row.type, front: textToHtml(row.front), back: row.back ? textToHtml(row.back) : '' }, i)
+      if (card && row) await updateCard(card.id, { ...rowFields(row), sort_order: i })
+      else if (row) await addCard(deckId, rowFields(row), i)
       else if (card && card.sort_order !== i) await db.cards.update(card.id, { sort_order: i, updated_at: t })
     }
     for (const k of plan.removed) await updateCard(cards[k].id, { deleted_at: t })
@@ -316,7 +334,7 @@ export async function applyDeckText(deckId: string, cards: Card[], plan: ReturnT
 /** Add a blank card at `index` (0 = first), shifting the cards after it down. */
 export async function insertCardAt(deckId: string, index: number): Promise<Card> {
   const ids = (await deckCards(deckId)).map((c) => c.id)
-  const card = await addCard(deckId, { type: 'basic', front: '', back: '' })
+  const card = await addBlankCard(deckId)
   ids.splice(index, 0, card.id)
   await reorderCards(ids)
   return card
@@ -325,8 +343,7 @@ export async function insertCardAt(deckId: string, index: number): Promise<Card>
 /** Move cards (with their study progress) to the end of another deck. */
 export async function moveCards(ids: string[], toDeckId: string) {
   const t = now()
-  const existing = await deckCards(toDeckId)
-  let order = existing.length ? existing[existing.length - 1].sort_order + 1 : 0
+  let order = await nextOrder(toDeckId)
   const from = new Set<string>()
   await db.transaction('rw', db.cards, db.cardStates, db.decks, async () => {
     for (const id of ids) {
