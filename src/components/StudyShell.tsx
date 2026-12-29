@@ -141,6 +141,7 @@ export function SettingsFields({ value: s, show, onChange: set }: { value: DeckS
       {has('direction') && (
         <Setting title="Show first" desc="Definition first means you recall the term">
           <Seg<Direction>
+            label="Show first"
             value={s.direction}
             onChange={(direction) => set({ direction })}
             options={[
@@ -169,6 +170,7 @@ export function SettingsFields({ value: s, show, onChange: set }: { value: DeckS
       {has('srsMode') && (
         <Setting title="Scheduler" desc={s.srsMode === 'fsrs' ? 'Intervals grow as you remember' : 'Same interval every time for each button'}>
           <Seg<DeckSettings['srsMode']>
+            label="Scheduler"
             value={s.srsMode}
             onChange={(srsMode) => set({ srsMode })}
             options={[

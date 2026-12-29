@@ -141,6 +141,7 @@ export function Settings() {
         <div className="panel">
           <Setting title="Theme">
             <Seg<Theme>
+              label="Theme"
               value={prefs.theme}
               onChange={(theme) => setPrefs({ theme })}
               options={[
@@ -152,6 +153,7 @@ export function Settings() {
           </Setting>
           <Setting title="Card text size" desc="On this device">
             <Seg<string>
+              label="Card text size"
               value={String(prefs.cardScale)}
               onChange={(v) => setPrefs({ cardScale: Number(v) })}
               options={[

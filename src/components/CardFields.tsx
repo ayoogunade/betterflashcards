@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeftRight, Check, Lightbulb, Link2, Plus, Trash2 } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { hasCloze } from '../lib/cloze'
 import { alive, db, deckCards, deleteCard, insertCardAt, isBlankCard, linkedCopies, moveCards, updateCard } from '../lib/db'
 import { useDecks } from '../lib/hooks'
@@ -106,6 +106,7 @@ export function CardFields({ card, focus = 'front', onTabOut, onShiftTabOut, act
     <div>
       <div className="row" style={{ marginBottom: 8 }}>
         <Seg<CardType>
+          label="Card type"
           value={type}
           options={[
             { value: 'basic', label: 'Basic' },
@@ -195,11 +196,22 @@ export function CardFields({ card, focus = 'front', onTabOut, onShiftTabOut, act
 
 /** Read-only view of a card's sides; tapping a side opens it for editing. */
 export function CardPreview({ card, onOpen }: { card: Card; onOpen: (field: 'front' | 'back') => void }) {
+  // Each side acts as a button, so keyboard users can Tab to it and open it with Enter or Space.
+  const opens = (field: 'front' | 'back') => ({
+    role: 'button',
+    tabIndex: 0,
+    onClick: () => onOpen(field),
+    onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+      e.preventDefault()
+      onOpen(field)
+    },
+  })
   if (card.type === 'cloze')
     return (
       <div
         className="side-box rich"
-        onClick={() => onOpen('front')}
+        {...opens('front')}
         dangerouslySetInnerHTML={{ __html: renderMath(highlightClozeSource(card.front)) || '<span class="muted">Fill in the blank</span>' }}
       />
     )
@@ -209,7 +221,7 @@ export function CardPreview({ card, onOpen }: { card: Card; onOpen: (field: 'fro
         <div className="side-label">Term</div>
         <div
           className={`side-box rich ${card.front ? '' : 'placeholder'}`}
-          onClick={() => onOpen('front')}
+          {...opens('front')}
           dangerouslySetInnerHTML={{ __html: renderMath(card.front) || 'Term' }}
         />
       </div>
@@ -217,7 +229,7 @@ export function CardPreview({ card, onOpen }: { card: Card; onOpen: (field: 'fro
         <div className="side-label">Definition</div>
         <div
           className={`side-box rich ${card.back ? '' : 'placeholder'}`}
-          onClick={() => onOpen('back')}
+          {...opens('back')}
           dangerouslySetInnerHTML={{ __html: renderMath(card.back) || 'Definition' }}
         />
       </div>

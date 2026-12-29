@@ -67,6 +67,7 @@ export function ImportSheet({ deckId, existing = NONE, onClose, onDone }: Props)
         <div>
           <div className="small muted" style={{ marginBottom: 4 }}>Between term and definition</div>
           <Seg<TermSeparator>
+            label="Between term and definition"
             value={termSep}
             onChange={setTermSep}
             options={[
@@ -83,6 +84,7 @@ export function ImportSheet({ deckId, existing = NONE, onClose, onDone }: Props)
         <div>
           <div className="small muted" style={{ marginBottom: 4 }}>Between rows</div>
           <Seg<RowSeparator>
+            label="Between rows"
             value={rowSep}
             onChange={setRowSep}
             options={[
