@@ -40,7 +40,8 @@ export function SpacedMode() {
     return () => clearInterval(t)
   }, [])
 
-  const eligible = useMemo(() => studyStates(data, settings?.starredOnly), [data, settings?.starredOnly])
+  // `clock` too: cards skipped until tomorrow come back at midnight while the done screen waits.
+  const eligible = useMemo(() => studyStates(data, settings?.starredOnly), [data, settings?.starredOnly, clock]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const orderOf = useMemo(() => new Map(data?.cards.map((c, i) => [c.id, i]) ?? []), [data])
   const cardById = useMemo(() => new Map(data?.cards.map((c) => [c.id, c]) ?? []), [data])
@@ -70,11 +71,12 @@ export function SpacedMode() {
     shownAt.current = Date.now()
   }
 
-  // First card once loaded; afterwards only re-pick from the done screen (time passed, more new cards, options changed).
+  // First card once loaded; afterwards only re-pick from the done screen (time passed, more new cards, options changed),
+  // or when the card showing left the session another way (unstarred with "Starred cards only" on).
   const started = useRef(false)
   useEffect(() => {
     if (!data || !settings) return
-    if (!started.current || (done && !current)) {
+    if (!started.current || (done && !current) || (current && !eligible.some((s) => s.key === current))) {
       started.current = true
       pick()
     }

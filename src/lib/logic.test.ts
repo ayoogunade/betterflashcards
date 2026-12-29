@@ -11,6 +11,7 @@ import {
   masteryPercent,
   pickRound,
   roundScore,
+  showingOf,
   startRound,
 } from './learn'
 
@@ -82,6 +83,15 @@ describe('round', () => {
     r = answerRound(r, false)
     expect(r.queue).toEqual(['a', 'b', 'b'])
     expect(isRoundDone(r)).toBe(false)
+  })
+  it('counts a straight-away retry as a new showing of the same card', () => {
+    let r = answerRound(startRound(['a']), false)
+    expect(currentKey(r)).toBe('a')
+    expect(showingOf(r, 'a')).toBe(1)
+    r = answerRound(r, false)
+    expect(showingOf(r, 'a')).toBe(2)
+    expect(showingOf(dropFromRound(r, new Set(['x'])), 'a')).toBe(2)
+    expect(showingOf(startRound(['a', 'b']), 'a')).toBe(0)
   })
 })
 

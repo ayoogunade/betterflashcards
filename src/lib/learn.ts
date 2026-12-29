@@ -92,6 +92,11 @@ export function currentKey(round: RoundState): string | undefined {
   return round.queue[round.pos]
 }
 
+/** How many times `key` was already shown this round before the current position (0 on its first showing). */
+export function showingOf(round: RoundState, key: string): number {
+  return round.queue.slice(0, round.pos).filter((k) => k === key).length
+}
+
 export function isRoundDone(round: RoundState): boolean {
   return round.pos >= round.queue.length
 }

@@ -20,6 +20,7 @@ import {
   pickRound,
   restoreRound,
   roundScore,
+  showingOf,
   startRound,
   type CardFilter,
   type RoundState,
@@ -168,11 +169,13 @@ export function LearnMode() {
 
   const key = round ? currentKey(round) : undefined
   const item = key ? itemFor(key) : null
+  /** Which showing of this card it is: a card missed last in the round comes straight back with the same key. */
+  const turn = round && key ? showingOf(round, key) : 0
 
   useEffect(() => {
     shownAt.current = Date.now()
     if (item && settings?.autoplayTts && phase === 'card') speak(item.promptText)
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, turn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const flip = () => {
     setFlipped((f) => {
@@ -268,6 +271,7 @@ export function LearnMode() {
       {phase === 'card' && item && (
         <>
           <StudyCard
+            key={turn}
             item={item}
             flipped={flipped}
             onFlip={flip}
