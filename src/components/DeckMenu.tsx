@@ -49,7 +49,7 @@ export function DeckMenu({ deck, onClose, onDone }: { deck: Deck; onClose: () =>
             done(`Moved to ${f.name}`)
           }}
         >
-          <input className="input grow" placeholder="New folder name" value={newFolder} onChange={(e) => setNewFolder(e.target.value)} />
+          <input className="input grow" placeholder="New folder name" value={newFolder} onChange={(e) => setNewFolder(e.target.value)} aria-label="New folder name" />
           <button className="btn" type="submit" aria-label="Create folder">
             <FolderPlus size={ICON} />
           </button>

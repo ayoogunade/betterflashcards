@@ -1,5 +1,5 @@
 import { Eye, EyeOff, X } from 'lucide-react'
-import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { STATUS_LABEL, statusCounts } from '../lib/learn'
 import type { Status } from '../lib/types'
 
@@ -16,9 +16,21 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
+  // Move focus into the sheet (unless a field inside autofocused) and give it back to the opener on close.
+  // The opener is read during the first render, before any autoFocus inside takes focus.
+  const ref = useRef<HTMLDivElement>(null)
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
+  useEffect(() => {
+    const node = ref.current
+    if (node && !node.contains(document.activeElement)) node.focus()
+    return () => {
+      // Only once the sheet is really gone (StrictMode re-runs effects with it still mounted).
+      if (!node?.isConnected && opener?.isConnected) opener.focus()
+    }
+  }, [opener])
   return (
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-label={title}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <div className="sheet-head">
           <h2>{title}</h2>
           <button className="icon-btn" aria-label="Close" onClick={onClose}>
@@ -48,13 +60,15 @@ export function Seg<T extends string>({
   value,
   options,
   onChange,
+  label,
 }: {
   value: T
   options: { value: T; label: string }[]
   onChange: (v: T) => void
+  label: string
 }) {
   return (
-    <div className="seg" role="radiogroup">
+    <div className="seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -121,17 +135,31 @@ export function StatGrid({ statuses, active, onPick }: { statuses: Status[]; act
   const c = statusCounts(statuses)
   return (
     <div className="stat-grid">
-      {(['new', 'learning', 'almost', 'mastered'] as Status[]).map((s) => (
-        <button
-          key={s}
-          className="stat"
-          style={{ borderColor: active === s ? `var(--st-${s})` : 'transparent', cursor: onPick ? 'pointer' : 'default' }}
-          onClick={() => onPick?.(active === s ? null : s)}
-        >
-          <div className="n" style={{ color: `var(--st-${s})` }}>{c[s]}</div>
-          <div className="l">{STATUS_LABEL[s]}</div>
-        </button>
-      ))}
+      {(['new', 'learning', 'almost', 'mastered'] as Status[]).map((s) => {
+        const body = (
+          <>
+            <div className="n" style={{ color: `var(--st-${s})` }}>{c[s]}</div>
+            <div className="l">{STATUS_LABEL[s]}</div>
+          </>
+        )
+        // Only a button when it filters something; a plain count otherwise.
+        return onPick ? (
+          <button
+            key={s}
+            type="button"
+            className="stat"
+            style={{ borderColor: active === s ? `var(--st-${s})` : 'transparent', cursor: 'pointer' }}
+            aria-pressed={active === s}
+            onClick={() => onPick(active === s ? null : s)}
+          >
+            {body}
+          </button>
+        ) : (
+          <div key={s} className="stat">
+            {body}
+          </div>
+        )
+      })}
     </div>
   )
 }
